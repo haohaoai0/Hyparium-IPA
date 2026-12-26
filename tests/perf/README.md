@@ -144,3 +144,13 @@ from the pinned launcher swipe loop. Both directions use matching foreground
 guards. The spaced variant pauses before the guard at every reversal. Compare
 each pair in both orders, separately from scores. Shell timestamps locate
 commands only. Verify actual input delivery before attributing a gap to touch.
+
+[`guest_load.py`](guest_load.py) samples a fixed set of foreground, system and
+compositor roles on the guest. Compare snapshots within a single boot and
+keep missing counters unknown. A main thread's scheduling time overlaps its
+process totals. Report guest tick shares separately from host carrier use.
+
+[`guest_input.py`](guest_input.py) records each command return in a diagnostic
+swipe loop. A separate short stroke can report event timestamps when the
+dispatcher exposes a complete, ordered touchscreen sequence. Neither an event
+timestamp nor a command boundary establishes when an application handled input.
