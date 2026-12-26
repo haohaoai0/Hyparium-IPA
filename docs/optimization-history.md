@@ -1110,3 +1110,10 @@ slots so that one writer guard can invalidate verdicts before slot changes.
 | Attempt | Disposition and lesson |
 | --- | --- |
 | Batch transmit wakes and receive pipe reads for bursts | Accepted. The worker drains the transmit ring before polling again, so the first queued frame can wake it for the burst. Receive interrupts are edge-triggered. Signal every frame and batch only the reads, retaining readiness until the queue empties. Host queue timings do not predict end-to-end guest throughput. |
+
+## Android frame delivery at 60 Hz
+
+| Attempt | Disposition and lesson |
+| --- | --- |
+| Poll held GPU fences sooner during initial backoff | Rejected as a default. Shorter waits slightly reduced the frequency of long intervals, but both orders slowed warm launches and reduced scrolling throughput. Separate frame arrival from drawable acquisition and presentation. |
+| Request a fixed display-link rate during active direct presentation | Rejected as a default. The link reported the requested target period while presented frame intervals became less consistent. Verify the drawable's actual presentation timestamps. |
