@@ -1117,3 +1117,4 @@ slots so that one writer guard can invalidate verdicts before slot changes.
 | --- | --- |
 | Poll held GPU fences sooner during initial backoff | Rejected as a default. Shorter waits slightly reduced the frequency of long intervals, but both orders slowed warm launches and reduced scrolling throughput. Separate frame arrival from drawable acquisition and presentation. |
 | Request a fixed display-link rate during active direct presentation | Rejected as a default. The link reported the requested target period while presented frame intervals became less consistent. Verify the drawable's actual presentation timestamps. |
+| Raise the GPU transport thread priority during foreground work | Rejected as a default. Reversing the run order reversed the warm-launch result, and scrolling throughput fell overall. Count skipped generations separately from long waits for a new flush. |
