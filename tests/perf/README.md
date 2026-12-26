@@ -154,3 +154,9 @@ process totals. Report guest tick shares separately from host carrier use.
 swipe loop. A separate short stroke can report event timestamps when the
 dispatcher exposes a complete, ordered touchscreen sequence. Neither an event
 timestamp nor a command boundary establishes when an application handled input.
+
+[`HostLoadCommand.swift.inc`](HostLoadCommand.swift.inc) samples cumulative
+process and carrier CPU times at the boundaries of a foreground diagnostic.
+Difference readings from one boot with the same processor count. The process
+total includes the carriers. Performance-core time is residency, not frequency.
+Use the clock span to check alignment and keep unavailable counters unknown.
