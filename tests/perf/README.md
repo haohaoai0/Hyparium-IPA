@@ -160,3 +160,6 @@ process and carrier CPU times at the boundaries of a foreground diagnostic.
 Difference readings from one boot with the same processor count. The process
 total includes the carriers. Performance-core time is residency, not frequency.
 Use the clock span to check alignment and keep unavailable counters unknown.
+[`host_load.py`](host_load.py) checks the sample boundaries and thermal
+history before the next workload. Resume after serious heat only at nominal,
+respect the guest cap's hold after critical heat, and report pauses separately.
