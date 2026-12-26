@@ -230,15 +230,7 @@ template <bool Aot>
   /* Speculative fetches after the first word can fail without touching the
    * valid prefix. v2 units extend past conditional branches. */
   std::array<std::uint32_t, maximum_block_instructions> instructions{};
-  const auto count = fetch_superblock_words(
-      cpu.pc, instructions,
-      [&](std::uint64_t address, std::uint32_t &word) {
-        std::array<std::byte, sizeof(std::uint32_t)> encoded{};
-        if (!memory.fetch(address, encoded))
-          return false;
-        std::memcpy(&word, encoded.data(), encoded.size());
-        return true;
-      });
+  const auto count = fetch_v2_words(cpu.pc, instructions, memory);
   if (count == 0) {
     record_fetch_fault(memory);
     return Event::memory_fault;

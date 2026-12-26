@@ -5,6 +5,9 @@
 #include "cpu/arm64/jit/jit_cache_geometry.hpp"
 #include "cpu/arm64/jit/jit_exclusive_run.hpp"
 #include "cpu/arm64/jit/jit_executor.hpp"
+#if defined(UML_JIT_FETCH_TRIAL)
+#include "platform/fetch_trial.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -76,6 +79,97 @@ using namespace a64;
 constexpr std::uint32_t load_x3 = load_exclusive(3, false, 3, 1);
 constexpr std::uint32_t store_x5 = store_exclusive(3, false, 5, 2, 1);
 constexpr std::uint32_t retry_x5 = compare_branch(false, true, 5, -4);
+
+#if defined(UML_JIT_FETCH_TRIAL)
+/* A fetch must stay on one guest page, even if the following page is
+ * executable too. A failure names the first word on the missing page. */
+struct FetchImage final {
+  std::uint64_t pc;
+  std::span<const std::uint32_t> mapped;
+  std::size_t calls{};
+  std::uint64_t fault{};
+
+  bool fetch(std::uint64_t address, std::span<std::byte> destination) {
+    require(!destination.empty() && destination.size() <= 16U * 4U);
+    require(address >= pc && address % 4U == 0 && destination.size() % 4U == 0);
+    require(address % page + destination.size() <= page);
+    const auto offset = address - pc;
+    if (offset >= mapped.size_bytes()) {
+      require(offset == mapped.size_bytes() && fault == 0);
+      fault = address;
+      return false;
+    }
+    require(offset + destination.size() <= mapped.size_bytes());
+    const auto source = std::as_bytes(mapped).subspan(offset, destination.size());
+    std::copy(source.begin(), source.end(), destination.begin());
+    ++calls;
+    return true;
+  }
+};
+
+void grouped_fetch_keeps_the_scalar_prefix() {
+  auto &trial = uml::platform::fetchTrial;
+  const auto stale = trial.selection();
+  trial.select(true);
+  trial.select(false);
+  trial.record(stale, &trial, 2, 2, true);
+  require(trial.confirmedWidth() == 0);
+
+  const auto check = [&](std::uint64_t pc, std::vector<std::uint32_t> words,
+                         std::size_t capacity, std::size_t groups = 0) {
+    Image reference{pc, words, {}};
+    std::vector<std::uint32_t> expected(capacity);
+    const auto length = arm64::fetch_superblock_words(pc, expected, reference);
+    const auto end = pc + words.size() * 4U;
+    const auto fault = !reference.fetched.empty() && reference.highest_fetch() == end;
+    for (const bool grouped : {false, true, false}) {
+      trial.select(grouped);
+      require(trial.confirmedWidth() == 0);
+      FetchImage image{pc, words};
+      std::vector<std::uint32_t> out(capacity);
+      const auto before = trial.snapshot(grouped);
+      const auto count = arm64::fetch_v2_words(pc, out, image);
+      const auto after = trial.snapshot(grouped);
+      require(count == length);
+      require(std::equal(expected.begin(), expected.begin() + length, out.begin()));
+      require(image.fault == (fault ? end : 0));
+      require(after.calls - before.calls == image.calls);
+      require(after.words - before.words == length);
+      const bool observed = length >= 3 || (length == 2 && pc % page != page - 4);
+      require(trial.confirmedWidth() == (observed ? (grouped ? 16U : 1U) : 0U));
+      if (groups)
+        require(image.calls == (grouped ? groups : length));
+    }
+  };
+
+  constexpr auto size = arm64::maximum_block_instructions;
+  std::vector<std::uint32_t> code(size, nop);
+  code[1] = branch_condition(ne, 12);
+  check(origin, {}, size);
+  for (std::size_t limit = 0; limit <= size; ++limit) {
+    check(origin, code, limit);
+    const auto pc = origin + page - limit * 4U;
+    check(pc, {code.begin(), code.begin() + limit}, size);
+    if (limit) {
+      auto stopped = code;
+      stopped[limit - 1] = system_call;
+      check(pc, stopped, size);
+    }
+  }
+  for (const auto end : {branch(8), ret, system_call}) {
+    code[18] = end;
+    /* Two words on the first page, a full group, then the terminator. */
+    check(origin + page - 8, code, size, 3);
+  }
+  const std::vector<std::uint32_t> lock = padded(
+      {load_x3, cmp(true, 3, 4), branch_condition(ne, 12), store_x5, retry_x5});
+  for (unsigned i = 1; i <= 5; ++i) {
+    const auto pc = origin + page - i * 4U;
+    check(pc, lock, size);
+    check(pc, {lock.begin(), lock.begin() + i}, size);
+  }
+}
+#endif
 
 void each_hot_shape_reaches_its_store_and_one_word_more() {
   for (const auto *shape : hot_shapes) {
@@ -259,6 +353,9 @@ void a_pair_run_is_extended_to_its_pair_store() {
 int main() {
   const uml::testing::RuntimeTestRoute runtime_route;
   require(arm64::set_jit_cache_budget(256U * 1024U * 1024U, 2));
+#if defined(UML_JIT_FETCH_TRIAL)
+  grouped_fetch_keeps_the_scalar_prefix();
+#endif
   each_hot_shape_reaches_its_store_and_one_word_more();
   a_four_middle_run_is_accepted_whole();
   other_words_keep_the_ordinary_span();

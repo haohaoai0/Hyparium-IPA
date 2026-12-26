@@ -3,9 +3,16 @@
 
 #include "cpu/arm64/jit/jit_runtime_contract.hpp"
 
+#if defined(UML_JIT_FETCH_TRIAL)
+#include "platform/fetch_trial.hpp"
+#include <algorithm>
+#endif
+
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <span>
 
 namespace uml::cpu::arm64 {
@@ -299,6 +306,67 @@ template <typename Fetch>
     ++count;
   }
   return count;
+}
+
+/* The plain and tracked paths must scan exactly the same words. Only the
+ * transport changes here: a group stays in one executable guest page, so a
+ * failed translation still names the first requested word. Each group goes
+ * through fetch() for code-holder registration before the copy. The scanner
+ * alone advances the valid prefix, including across a page boundary. */
+template <typename Memory>
+[[nodiscard]] std::size_t fetch_v2_words(
+    std::uint64_t pc, std::span<std::uint32_t> words, Memory &memory) {
+#if defined(UML_JIT_FETCH_TRIAL)
+  auto &trial = ::uml::platform::fetchTrial;
+  const auto state = trial.selection();
+  std::size_t calls = 0;
+#endif
+  const auto scalar = [&](std::uint64_t address, std::uint32_t &word) {
+    std::array<std::byte, sizeof(std::uint32_t)> encoded{};
+    if (!memory.fetch(address, encoded))
+      return false;
+    std::memcpy(&word, encoded.data(), encoded.size());
+#if defined(UML_JIT_FETCH_TRIAL)
+    ++calls;
+#endif
+    return true;
+  };
+#if defined(UML_JIT_FETCH_TRIAL)
+  std::size_t count = 0;
+  constexpr auto bytes = sizeof(std::uint32_t);
+  if (trial.grouped(state) && pc % bytes == 0U) {
+    std::size_t available = 0;
+    count = fetch_superblock_words(
+        pc, words, [&](std::uint64_t address, std::uint32_t &word) {
+          const auto index = (address - pc) / bytes;
+          /* An exclusive run restarts at word zero. Re-fetch it as in
+           * the scalar path, discarding any earlier look-ahead. */
+          if (index >= available || index == 0U) {
+            const auto left = page_size - (address & (page_size - 1U));
+            const auto length = std::min<std::size_t>(
+                {words.size() - index, left / bytes, trial.width});
+            auto chunk = words.subspan(index, length);
+            if (!memory.fetch(address, std::as_writable_bytes(chunk)))
+              return false;
+            available = index + length;
+            ++calls;
+          }
+          word = words[index];
+          return true;
+        });
+  } else {
+    count = fetch_superblock_words(pc, words, scalar);
+  }
+  if (calls != 0U) {
+    const auto left = page_size - (pc & (page_size - 1U));
+    const bool observed = pc % bytes == 0U &&
+                          (count > 2U || (count == 2U && left >= 2U * bytes));
+    trial.record(state, &memory, calls, count, observed);
+  }
+  return count;
+#else
+  return fetch_superblock_words(pc, words, scalar);
+#endif
 }
 
 } // namespace uml::cpu::arm64
