@@ -33,6 +33,24 @@ public:
     }
 };
 
+/* A paced frame can itself delay its presentation callback. Always submit
+ * the next frame directly, but keep tracking its arrival and callback. */
+class OneShotCadence final {
+    using Word = std::uint64_t;
+    FrameCadence cadence_;
+    bool limited_ {};
+
+public:
+    bool limit(Word frame, Word arrival)
+    {
+        const bool busy = cadence_.limit(frame, arrival);
+        limited_ = busy && !limited_;
+        return limited_;
+    }
+
+    void presented(Word frame) { cadence_.presented(frame); }
+};
+
 /* A short diagnostic window. Never retain images, thread names or addresses.
  * Callbacks may arrive after a new measurement has begun. */
 class TransitionTrace final {

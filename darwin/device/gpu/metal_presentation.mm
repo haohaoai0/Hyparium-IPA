@@ -958,7 +958,11 @@ struct MetalPresentationState final :
     id<MTLTexture> fallbackTexture;
 #if defined(UML_TRANSITION_TRACE)
     std::uint64_t arrival {};
+#if defined(UML_ONE_SHOT_CADENCE) && UML_ONE_SHOT_CADENCE
+    OneShotCadence cadence;
+#else
     FrameCadence cadence;
+#endif
 #endif
     id<MTLTexture> latestTexture;
     ScanoutSampling latestSampling;

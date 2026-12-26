@@ -46,6 +46,21 @@ int main()
     require(!cadence.limit(4, 61'000'001), "reset after a gap");
     require(!cadence.limit(4, 61'000'001), "redraw");
     require(!cadence.limit(5, 0) && !cadence.limit(6, 72'000'001), "fallback resets burst");
+    uml::gpu::FrameCadence original;
+    uml::gpu::OneShotCadence single;
+    for (std::uint64_t frame = 1; frame <= 32; ++frame) {
+        const auto arrival = frame * 16'000'000;
+        require(original.limit(frame, arrival) == (frame > 1), "original adaptive burst");
+        require(single.limit(frame, arrival) == (frame % 2 == 0), "no consecutive pacing");
+    }
+    require(!single.limit(33, 528'000'000), "direct after pacing");
+    single.presented(33);
+    single.presented(32);
+    require(!single.limit(34, 544'000'000), "direct frame callback counted");
+    require(single.limit(35, 560'000'000), "outstanding again");
+    require(!single.limit(36, 589'000'000), "gap after pacing");
+    require(single.limit(37, 605'000'000), "new burst after gap");
+    require(!single.limit(38, 0) && !single.limit(39, 621'000'000), "direct after fallback");
     trace->setMinimumDuration(false, 60);
     require(!trace->adaptive(), "restore direct");
     const auto first = trace->begin();
