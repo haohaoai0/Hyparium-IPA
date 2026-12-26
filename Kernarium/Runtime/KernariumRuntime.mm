@@ -30,6 +30,9 @@
 #include "KernariumStatistics.hpp"
 #include "KernariumStylus.hpp"
 #include "KernariumVcpuQos.hpp"
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+#include "platform/carrier_trial.hpp"
+#endif
 #if defined(UML_TRANSITION_TRACE)
 #include "KernariumTransitionTrace.hpp"
 #endif
@@ -1067,7 +1070,14 @@ public:
     VcpuQosForRun()
     {
         try {
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+            registration_.emplace(+[](void* context) noexcept {
+                uml::platform::carrierTrial.close();
+                kernarium::vcpu::closeAtGuestEnd(context);
+            }, &vcpuQosRaise);
+#else
             registration_.emplace(&kernarium::vcpu::closeAtGuestEnd, &vcpuQosRaise);
+#endif
             vcpuQosGuestEndHooked.store(true, std::memory_order_release);
         } catch (...) {
             vcpuQosGuestEndHooked.store(false, std::memory_order_release);
@@ -1083,6 +1093,9 @@ public:
         registration_.reset();
         vcpuQosGuestEndHooked.store(false, std::memory_order_release);
         (void)vcpuQosRaise.close();
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+        uml::platform::carrierTrial.close();
+#endif
         kernarium::vcpu::endBackgroundPolicy(vcpuQosRaise);
     }
 
@@ -1874,9 +1887,13 @@ public:
         bootIndex.store(restarts, std::memory_order_release);
         /* The boot has no carrier yet: a raise may begin for it, unless the
          * application's stop is already on its way (runtimeRequestStop). */
-        if (vcpuQosGuestEndHooked.load(std::memory_order_acquire))
+        if (vcpuQosGuestEndHooked.load(std::memory_order_acquire)) {
             kernarium::vcpu::openForBoot(
                 vcpuQosRaise, [] { return lifecycle.stopRequested(); });
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+            uml::platform::carrierTrial.open([] { return lifecycle.stopRequested(); });
+#endif
+        }
         /* What the session record says of this boot: an Android guest's
          * console reports when the boot finished, and the record counts the
          * restarts before it. */
@@ -1993,6 +2010,9 @@ public:
         /* The old guest's carriers are gone with it, and the new guest's have
          * neither the raise nor the throttle until the application asks again;
          * the raise was closed before they went, and this ends what stands. */
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+        uml::platform::carrierTrial.close();
+#endif
         kernarium::vcpu::endBackgroundPolicy(vcpuQosRaise);
 #if KERNARIUM_RUNTIME_ANDROID_GUEST
         /* No camera is open any more; the device is gone, so nothing
@@ -3240,6 +3260,9 @@ void runtimeRequestStop(void)
      * while they live, and no later one starts. The request goes first, so a
      * boot that begins meanwhile closes the raise again. */
     kernarium::vcpu::closeForStop(vcpuQosRaise, [] { lifecycle.requestStop(); });
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+    uml::platform::carrierTrial.close();
+#endif
     std::lock_guard lock(activeEmulatorMutex);
     if (activeEmulator != nullptr)
         uml_emulator_request_stop(activeEmulator);

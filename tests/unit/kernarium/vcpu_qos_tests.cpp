@@ -3,6 +3,7 @@
 #include "KernariumVcpuQos.hpp"
 #include "guest_end.hpp"
 #include "platform/background_figures.hpp"
+#include "platform/carrier_trial.hpp"
 #include "require.hpp"
 
 #include <mach/mach.h>
@@ -657,10 +658,71 @@ void callsFromSeveralThreadsDoNotLeak()
         require(worker->priority() == before, "a carrier was left raised by the racing calls");
 }
 
+void carrierTrialOnlyRaisesZero()
+{
+    const BackgroundRole role;
+    uml::platform::CarrierTrial trial;
+    const std::atomic_bool running {true};
+    auto workers = carriers(7);
+    const auto initial = rightsOn(workers[0]->port());
+    trial.open([] { return false; });
+    require(!trial.start(running).serial, "a partial set was accepted");
+    require(rightsOn(workers[0]->port()).send == initial.send, "a failed start retained a right");
+    workers.push_back(std::make_unique<Worker>("uml-vcpu-7-carrier"));
+    {
+        Worker duplicate {"uml-vcpu-0-carrier"};
+        require(!trial.start(running).serial, "duplicate carrier zero was accepted");
+    }
+    {
+        Worker extra {"uml-vcpu-8-carrier"};
+        require(!trial.start(running).serial, "unexpected core count was accepted");
+    }
+    Worker similar {"uml-vcpu-0-carrier-aux"};
+    auto before = workers[0]->priority();
+    auto requested = workers[0]->requested();
+    trial.open([] { return true; });
+    require(!trial.start(running).serial, "a pending stop was ignored");
+    trial.open([] { return false; });
+    require(!trial.start(std::atomic_bool {false}).serial, "a stopped display could select a trial");
+    const auto start = trial.start(running);
+    std::fprintf(stderr, "carrier base=%u query=%d before=%d start=%d peers=%u\n",
+        start.base, start.query, start.before, start.start, start.peers);
+    require(start.serial && start.start > start.before && start.before == before,
+        "carrier zero did not rise in the test task");
+    require(!trial.start(running).serial, "a second start doubled the override");
+    require(workers[0]->requested() == requested && workers[0]->priority() == start.start,
+        "the requested class changed or the measured override was lost");
+    for (unsigned i = 1; i < workers.size(); ++i)
+        require(workers[i]->priority() == before, "a peer was raised");
+    require(similar.priority() == before, "an unrelated thread was raised");
+    const auto end = trial.stop();
+    require(end.serial == start.serial && !end.ended && end.last == start.start &&
+        end.after == before && !end.peers, "the measured cancellation was incomplete");
+    require(!trial.stop().serial, "repeated cancellation was counted");
+    require(rightsOn(workers[0]->port()).send == initial.send, "an end kept a send right");
+    const auto second = trial.start(running);
+    require(second.serial && second.serial != start.serial, "a token was reused");
+    require(!trial.stop(start.serial).serial && workers[0]->priority() > before,
+        "a stale timeout ended a later trial");
+    require(trial.stop(second.serial).serial && workers[0]->priority() == before,
+        "the matching timeout did not end the override");
+    for (int round = 0; round < 20; ++round) {
+        require(trial.start(running).serial, "could not start the shutdown race");
+        std::thread timeout([&] { (void)trial.stop(); });
+        trial.close();
+        timeout.join();
+        require(workers[0]->priority() == before && !trial.start(running).serial,
+            "a closed boot retained or restarted the override");
+        require(rightsOn(workers[0]->port()).send == initial.send, "shutdown retained a right");
+        trial.open([] { return false; });
+    }
+}
+
 }  // namespace
 
 int main()
 {
+    carrierTrialOnlyRaisesZero();
     theCarriersAreRaisedAndOnlyThey();
     aRaiseStandingIsRenewedNotDoubled();
     aGuestThatRestartedLeavesNothingHeld();

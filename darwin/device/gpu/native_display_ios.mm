@@ -7,6 +7,9 @@
 #include "present_pacer.hpp"
 #if defined(UML_TRANSITION_TRACE)
 #include "transition_trace.hpp"
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+#include "platform/carrier_trial.hpp"
+#endif
 #if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
 #include "transport_trial.hpp"
 #endif
@@ -31,6 +34,25 @@
 
 namespace uml::gpu {
 namespace {
+
+#if defined(UML_TRANSITION_TRACE) && defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+void endCarrierTrial(const char* reason, unsigned serial = 0) noexcept
+{
+    const auto r = platform::carrierTrial.stop(serial);
+    if (!r.serial)
+        return;
+    for (unsigned i = 0; i < r.priorities.size(); ++i) {
+        const auto& p = r.priorities[i];
+        std::fprintf(stderr, "Carrier peers phase=%u priority=%d,%d,%d,%d,%d,%d,%d\n",
+            i, p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
+    }
+    std::fprintf(stderr, "Transition hits=carrier before=%d start=%d last=%d after=%d peers=%u "
+        "cpu_ns=%llu peer_ns=%llu ended=%d reason=%s\n",
+        r.before, r.start, r.last, r.after, r.peers,
+        static_cast<unsigned long long>(r.cpu), static_cast<unsigned long long>(r.peerCpu),
+        r.ended, reason);
+}
+#endif
 
 NSString* const resizeWillBeginNotification =
     @"org.linux-um-darwin.guest-display-resize-will-begin";
@@ -192,6 +214,10 @@ struct NativeDisplayState final :
     id sceneDisconnectObserver;
 #if defined(UML_TRANSITION_TRACE)
     id durationObserver;
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+    id carrierDeactivateObserver;
+    id carrierResignObserver;
+#endif
 #if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
     id deactivateObserver;
 #endif
@@ -326,26 +352,45 @@ void NativeDisplayState::attachView(void* nativeView)
                         transportTrial.stop("inactive");
                 }];
 #endif
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+            const auto cancel = ^(NSNotification*) {
+                if (auto locked = weak.lock(); locked && locked->running.load())
+                    endCarrierTrial("inactive");
+            };
+            state->carrierDeactivateObserver = [center addObserverForName:UISceneWillDeactivateNotification
+                object:nil queue:NSOperationQueue.mainQueue usingBlock:cancel];
+            state->carrierResignObserver = [center addObserverForName:UIApplicationWillResignActiveNotification
+                object:nil queue:NSOperationQueue.mainQueue usingBlock:cancel];
+#endif
             state->durationObserver = [center addObserverForName:@"HostTransitionDuration"
                 object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* note) {
                     auto locked = weak.lock();
                     if (!locked || !locked->running.load()) return;
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+                    const bool carrier = [note.object isEqual:@"carrier"];
+#else
+                    constexpr bool carrier = false;
+#endif
 #if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
                     const bool transport = [note.object isEqual:@"transport"];
-                    if (!transport && ([note.object isEqual:@"direct"] || [note.object isEqual:@"adaptive"] ||
-                        [note.object isEqual:@"spacing"] || [note.object isEqual:@"refresh"] ||
-                        [note.object isEqual:@"fence"]))
-                        transportTrial.stop("direct");
-#elif defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+#else
                     constexpr bool transport = false;
+#endif
+                    const bool fence = [note.object isEqual:@"fence"];
+                    const bool refresh = [note.object isEqual:@"refresh"];
+                    if (!carrier && !transport && !fence && !refresh && ![note.object isEqual:@"adaptive"] &&
+                        ![note.object isEqual:@"spacing"] && ![note.object isEqual:@"direct"])
+                        return;
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+                    if (!carrier)
+                        endCarrierTrial(transport ? "transport" : "direct");
+#endif
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+                    if (!transport)
+                        transportTrial.stop(carrier ? "carrier" : "direct");
 #endif
 #if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
                     using Mode = DeliveryTrial::Mode;
-                    const bool fence = [note.object isEqual:@"fence"];
-                    const bool refresh = [note.object isEqual:@"refresh"];
-                    if (!transport && !fence && !refresh && ![note.object isEqual:@"adaptive"] &&
-                        ![note.object isEqual:@"spacing"] && ![note.object isEqual:@"direct"])
-                        return;
                     const auto previous = deliveryTrial.select(
                         fence ? Mode::fence : refresh ? Mode::refresh : Mode::direct, locked->grantedRate);
                     if (previous.mode == Mode::refresh) {
@@ -364,6 +409,29 @@ void NativeDisplayState::attachView(void* nativeView)
                     if (fence || refresh) {
                         transitionTrace().setMinimumDuration(false, locked->grantedRate);
                         std::fprintf(stderr, "Transition minimum=%s grant=60\n", fence ? "fence" : "refresh");
+                        return;
+                    }
+#endif
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+                    if (carrier) {
+                        transitionTrace().setMinimumDuration(false, locked->grantedRate);
+                        UIWindowScene* scene = locked->viewScene();
+                        if (!scene || scene.activationState != UISceneActivationStateForegroundActive ||
+                            UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
+                            return;
+                        const auto r = platform::carrierTrial.start(locked->running);
+                        std::fprintf(stderr, "Carrier ready base=%u relative=%d query=%d before=%d start=%d peers=%u\n",
+                            r.base, r.relative, r.query, r.before, r.start, r.peers);
+                        const unsigned serial = r.serial;
+                        if (!serial) {
+                            std::fprintf(stderr, "Carrier unavailable\n");
+                            return;
+                        }
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 180 * NSEC_PER_SEC),
+                            dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                                endCarrierTrial("timeout", serial);
+                            });
+                        std::fprintf(stderr, "Transition minimum=carrier grant=60\n");
                         return;
                     }
 #endif
@@ -421,8 +489,13 @@ void NativeDisplayState::attachView(void* nativeView)
                         object:nil
                          queue:NSOperationQueue.mainQueue
                     usingBlock:^(NSNotification* notification) {
-                        if (auto locked = weak.lock())
+                        if (auto locked = weak.lock()) {
+#if defined(UML_TRANSITION_TRACE) && defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+                            if (locked->carrierDeactivateObserver && locked->running.load())
+                                endCarrierTrial("disconnect");
+#endif
                             locked->sceneDisconnected(notification.object);
+                        }
                     }];
         state->sceneActivateObserver = [center
             addObserverForName:UISceneDidActivateNotification
@@ -910,6 +983,10 @@ void NativeDisplayState::shutdown() noexcept
 {
     if (!running.exchange(false, std::memory_order_acq_rel))
         return;
+#if defined(UML_TRANSITION_TRACE) && defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+    if (grantedRate == 60 && std::getenv("VMTEST_LOCAL_PROBE28"))
+        endCarrierTrial("shutdown");
+#endif
 #if defined(UML_TRANSITION_TRACE) && defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
     if (grantedRate == 60 && std::getenv("VMTEST_LOCAL_PROBE28"))
         transportTrial.stop("shutdown");
@@ -940,6 +1017,16 @@ void NativeDisplayState::shutdown() noexcept
         if (state->deactivateObserver) {
             [center removeObserver:state->deactivateObserver];
             state->deactivateObserver = nil;
+        }
+#endif
+#if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
+        if (state->carrierDeactivateObserver) {
+            [center removeObserver:state->carrierDeactivateObserver];
+            state->carrierDeactivateObserver = nil;
+        }
+        if (state->carrierResignObserver) {
+            [center removeObserver:state->carrierResignObserver];
+            state->carrierResignObserver = nil;
         }
 #endif
         if (state->durationObserver) {
