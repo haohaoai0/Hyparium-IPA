@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "require.hpp"
+#include "compile_activity.hpp"
 #include "transition_trace.hpp"
 
 #include <memory>
@@ -8,6 +9,21 @@
 int main()
 {
     using uml::testing::require;
+    uml::platform::CompileActivity::History history;
+    const std::array<std::uint32_t, 2> words {1, 2}, changed {1, 3};
+    require(!history.seen(1, 5, words) && history.seen(1, 5, words), "same compile input");
+    require(!history.seen(1, 6, words) && !history.seen(1, 5, changed), "independent inputs");
+    require(!history.seen(2, 5, changed), "fresh window");
+    auto& activity = uml::platform::compileActivity;
+    auto& slot = activity.carriers[1];
+    slot.port.store(pthread_mach_thread_np(pthread_self()));
+    { uml::platform::CompileSample disabled(5, words); }
+    require(slot.units.load() == 0, "off by default");
+    activity.token.store(1);
+    { uml::platform::CompileSample firstCompile(5, words); }
+    { uml::platform::CompileSample secondCompile(5, words); }
+    require(slot.units.load() == 2 && slot.repeats.load() == 1, "compile counters");
+    activity.token.store(0);
     auto trace = std::make_unique<uml::gpu::TransitionTrace>();
     require(!trace->active(), "disabled by default");
     require(!trace->spaced(false), "direct by default");

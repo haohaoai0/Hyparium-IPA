@@ -3,6 +3,9 @@
 
 #include "gpu/transition_trace.hpp"
 #include "runtime/kernel_threads.hpp"
+#if defined(UML_BATCH_TIMES)
+#include "platform/compile_activity.hpp"
+#endif
 #include "runtime/vcpu_carrier_name.hpp"
 
 #import <Foundation/Foundation.h>
@@ -37,6 +40,14 @@ class TransitionObserver final {
                 const int index = uml::runtime::vcpu_carrier_index(
                     {info.pth_name, strnlen(info.pth_name, sizeof(info.pth_name))});
                 if (index < 0 || index >= 16) continue;
+#if defined(UML_BATCH_TIMES)
+                auto& slot = uml::platform::compileActivity.carriers[index];
+                slot.port.store(snapshot.threads[i], std::memory_order_relaxed);
+                const auto units = slot.units.load(std::memory_order_acquire);
+                trace.add(token, {6, now(), static_cast<Word>(index),
+                    slot.cpu.load(std::memory_order_relaxed), units,
+                    slot.repeats.load(std::memory_order_relaxed)});
+#endif
                 trace.add(token, {4, now(), static_cast<Word>(index),
                     info.pth_user_time + info.pth_system_time,
                     static_cast<Word>(info.pth_run_state), snapshot.waits[i]});
@@ -44,6 +55,9 @@ class TransitionObserver final {
             trace.add(token, {5, before, now(), clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpu});
             usleep(1900);
         }
+#if defined(UML_BATCH_TIMES)
+        uml::platform::compileActivity.token.compare_exchange_strong(token, 0);
+#endif
     }
 
 public:
@@ -56,12 +70,18 @@ public:
                 auto& trace = uml::gpu::transitionTrace();
                 if ([note.object isKindOfClass:NSMutableData.class]) {
                     NSMutableData* result = note.object;
+#if defined(UML_BATCH_TIMES)
+                    uml::platform::compileActivity.token.store(0);
+#endif
                     trace.finish([&](auto events, Word overflow) {
                         [result appendBytes:&overflow length:sizeof(overflow)];
                         [result appendBytes:events.data() length:events.size_bytes()];
                     });
                 } else if ([note.object isEqual:@"schedule"]) {
                     Word token = trace.begin();
+#if defined(UML_BATCH_TIMES)
+                    uml::platform::compileActivity.token.store(token);
+#endif
                     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                         sample(token);
                     });

@@ -6,6 +6,9 @@
 // saved words, replaced and cleared with the cache) but has no link record:
 // the units are linked to each other by v2's own table (v2/v2_links.hpp).
 
+#if defined(UML_BATCH_TIMES)
+#include "platform/compile_activity.hpp"
+#endif
 #include "jit_exclusive_run.hpp"
 #include "jit_executor_internal.hpp"
 #include "jit_semantic_memory.hpp"
@@ -196,6 +199,9 @@ JitExecutor::Implementation::compile_v2_block(
   auto length = span.length;
   if (length == 0)
     return {.status = V2Status::fetch_fault};
+#if defined(UML_BATCH_TIMES)
+  uml::platform::CompileSample activity(key, fetched.first(length));
+#endif
   if (span.decoder_miss)
     note_v2_status(V2Status::decoder_miss);
 #if UML_JIT_MEASUREMENT
