@@ -46,21 +46,21 @@ def _gap_counts(lengths):
     }
 
 
-def paired_changes(records, keys, order):
+def paired_changes(records, keys, order, *, candidate="spacing"):
     """Compare consecutive opposite policies. Keep missing measures in their original pair."""
     if not records or len(records) % 2 or [r["policy"] for r in records] != list(order):
         raise ValueError("incomplete or reordered trial")
     differences = []
     for index in range(0, len(records), 2):
         pair = {r["policy"]: r for r in records[index:index + 2]}
-        if set(pair) != {"direct", "spacing"}:
+        if candidate == "direct" or set(pair) != {"direct", candidate}:
             raise ValueError("unbalanced pair")
-        direct, spacing = pair["direct"], pair["spacing"]
-        if direct["op"] != spacing["op"] or direct["op"] != records[0]["op"]:
+        direct, trial = pair["direct"], pair[candidate]
+        if direct["op"] != trial["op"] or direct["op"] != records[0]["op"]:
             raise ValueError("mixed directions")
         differences.append({
-            key: round(spacing[key] - direct[key], 3)
-            for key in keys if direct.get(key) is not None and spacing.get(key) is not None
+            key: round(trial[key] - direct[key], 3)
+            for key in keys if direct.get(key) is not None and trial.get(key) is not None
         })
     return {
         "deltas_ms": differences,
@@ -265,3 +265,128 @@ def fit_idle_clock(samples, switches, bounds, step=100_000):
         "width_ms": millis(hi - lo),
         "observations": count,
     }
+
+
+def compile_intervals(events):
+    """Join adjacent counters on one carrier. Display events can interleave.
+
+    CPU, count and recurrence are separate atomic samples. They may straddle
+    a completion. Retain their uncapped increments for aggregation.
+    """
+    prior = {}
+    pending = {}
+    seen = False
+    for kind, stamp, cpu, x, y, z in events:
+        if kind == 6:
+            if cpu in pending:
+                raise ValueError("duplicate compilation sample")
+            pending[cpu] = stamp, x, y, z
+        if kind != 4:
+            continue
+        if cpu not in pending:
+            raise ValueError("unpaired CPU sample")
+        begin, cost, units, repeats = pending.pop(cpu)
+        if begin > stamp:
+            raise ValueError("invalid counter order")
+        now = x, cost, units, repeats
+        if cpu in prior:
+            left, last, counters = prior[cpu]
+            diff = tuple(a - b for a, b in zip(now, counters))
+            if begin <= last or min(diff) < 0:
+                raise ValueError("counter reversal")
+            if stamp - left <= 6 * MS:
+                seen = True
+                yield cpu, left, stamp, stamp - last, *diff
+        prior[cpu] = begin, stamp, now
+    if pending or not seen:
+        raise ValueError("incomplete compilation samples")
+
+
+def compile_totals(intervals, running, shift):
+    """Attribute completions only when both pairs fit the same running slice."""
+    spans = defaultdict(list)
+    for cpu, start, stop in running:
+        if stop <= start:
+            raise ValueError("empty running slice")
+        spans[cpu].append((start + shift, stop + shift))
+    covered = cpu_time = cost = units = repeats = 0
+    for cpu, left, right, duration, work, elapsed, count, recurring in intervals:
+        if any(a <= left and right <= b for a, b in spans[cpu]):
+            covered += duration
+            cpu_time += work
+            cost += elapsed
+            units += count
+            repeats += recurring
+    return dict(covered_ms=millis(covered), cpu_ms=millis(cpu_time),
+                compile_ms=millis(cost), units=units, repeats=repeats)
+
+
+def service_waits(selected, peers, segments, *, outgoing=()):
+    """Split queue waits and associate wake contexts with in-flight peer calls.
+
+    Supply synchronous calls into the same process. The scheduled context
+    at wake is only a correlation. It can include interrupt handling.
+    """
+    active = defaultdict(list)
+    for row in peers:
+        active[row["handler"]].append(row)
+    times = defaultdict(int)
+    contexts = defaultdict(int)
+    peer_state = defaultdict(int)
+    peer_codes = defaultdict(int)
+    blocking = defaultdict(int)
+    requests = defaultdict(list)
+    for q in outgoing:
+        requests[q["tid"]].append((q["ns"], q["end"]))
+    for call in selected:
+        start, end = call["received"], call["reply_time"]
+        for a, b, state, event in segments(call["handler"]):
+            duration = min(b, end) - max(a, start)
+            if duration <= 0:
+                continue
+            times[state] += duration
+            if state != "blocked":
+                continue
+            actor = event.get("context")
+            matching = [q for q in active.get(actor, []) if q["received"] <= b < q["reply_time"]]
+            if b > end or event["prev"] != -1:
+                key = "unobserved"
+            elif not matching:
+                key = "outside_observed_rpc"
+            elif len(matching) > 1:
+                key = "nested"
+            elif matching[0]["node"] == call["node"]:
+                key = "same_node"
+                peer = matching[0]
+                peer_codes[str(peer["code"])] += duration
+                # Count only the part of the wait concurrent with that
+                # transaction. Keep unobservable intervals separate.
+                left = max(a, start, peer["received"])
+                peer_state["pre_receive"] += left - max(a, start)
+                unseen = b - left
+                for x, y, kind, _ in segments(actor):
+                    overlap = max(0, min(b, y) - max(left, x))
+                    if overlap:
+                        peer_state[kind] += overlap
+                        unseen -= overlap
+                        if kind == "blocked":
+                            lo, hi = max(x, left), min(y, b)
+                            intervals = sorted(requests[actor])
+                            union = 0
+                            for start_ns, end_ns in intervals:
+                                union += max(0, min(end_ns, hi) - max(lo, start_ns))
+                                lo = max(lo, end_ns)
+                                if lo >= hi:
+                                    break
+                            blocking["sync_overlap"] += union
+                            blocking["remaining"] += overlap - union
+                if unseen < 0:
+                    raise ValueError("overlapping states")
+                peer_state["unknown"] += unseen
+            else:
+                key = "other_node"
+            contexts[key] += duration
+    return {name: {k: millis(v) for k, v in sorted(values.items())}
+            for name, values in (("handler_ms", times), ("wake_context_ms", contexts),
+                                  ("same_node_peer_ms", peer_state), ("same_node_codes_ms", peer_codes),
+                                  ("peer_blocked_ms", blocking))}
