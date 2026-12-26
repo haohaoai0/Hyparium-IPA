@@ -728,9 +728,16 @@ struct MetalPresentationState final :
                 [encoder endEncoding];
 #if defined(UML_TRANSITION_TRACE)
                 const auto token = transitionTrace().active();
+#if defined(UML_SUSTAINED_CADENCE) && UML_SUSTAINED_CADENCE
+                const auto request = transitionTrace().adaptiveRequest();
+                const bool dynamic = request != 0;
+                const bool limit = dynamic ? cadence.limit(contentGeneration, arrived, request) :
+                    transitionTrace().spaced(useCpu);
+#else
                 const bool dynamic = transitionTrace().adaptive();
                 const bool limit = dynamic ? cadence.limit(contentGeneration, arrived) :
                     transitionTrace().spaced(useCpu);
+#endif
                 if (token && arrived) {
                     /* Sample three interior lines, ignoring status and navigation bars.
                      * Only a change bit is exported. No wait for GPU completion. */
@@ -958,7 +965,9 @@ struct MetalPresentationState final :
     id<MTLTexture> fallbackTexture;
 #if defined(UML_TRANSITION_TRACE)
     std::uint64_t arrival {};
-#if defined(UML_ONE_SHOT_CADENCE) && UML_ONE_SHOT_CADENCE
+#if defined(UML_SUSTAINED_CADENCE) && UML_SUSTAINED_CADENCE
+    SustainedCadence cadence;
+#elif defined(UML_ONE_SHOT_CADENCE) && UML_ONE_SHOT_CADENCE
     OneShotCadence cadence;
 #else
     FrameCadence cadence;

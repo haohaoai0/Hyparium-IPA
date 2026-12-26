@@ -6,9 +6,57 @@
 
 #include <memory>
 
+namespace {
+
+void testSustainedCadence()
+{
+    using uml::gpu::SustainedCadence;
+    using uml::testing::require;
+    constexpr std::uint64_t ms = 1'000'000;
+    SustainedCadence stream;
+    for (unsigned i = 0; i < 125; ++i)
+        require(!stream.limit(i + 1, 1 + i * 16 * ms, 2), "direct for first two seconds");
+    require(stream.limit(126, 1 + 2000 * ms, 2), "stable stream");
+    require(!stream.limit(127, 1 + 2016 * ms, 2), "single paced frame");
+    require(stream.limit(128, 1 + 2032 * ms, 2), "stream remains eligible");
+    require(!stream.limit(129, 1 + 2048 * ms, 2), "direct after pacing");
+    stream.presented(129);
+    stream.presented(128);
+    require(!stream.limit(130, 1 + 2064 * ms, 2), "late callback cannot undo presentation");
+    require(stream.limit(131, 1 + 2080 * ms, 2), "pending again");
+    require(!stream.limit(132, 1 + 2280 * ms, 2) && !stream.limit(133, 1 + 2296 * ms, 2),
+        "a 200 ms pause restarts warmup");
+
+    for (unsigned count : {95u, 96u}) {
+        SustainedCadence boundary;
+        for (unsigned i = 0; i <= count; ++i)
+            require(boundary.limit(i + 1, 1 + i * 2000 * ms / count, 2) == (i == 96),
+                "minimum number of preceding submissions");
+    }
+    SustainedCadence sparse;
+    for (unsigned i = 0; i < 200; ++i)
+        require(!sparse.limit(i + 1, 1 + i * 25 * ms, 2), "sparse motion stays direct");
+
+    enum Reset { selection, fallback, stale, redraw };
+    for (Reset reset : {selection, fallback, stale, redraw}) {
+        SustainedCadence interrupted;
+        for (unsigned i = 0; i < 125; ++i)
+            require(!interrupted.limit(i + 1, 1 + i * 16 * ms, 2), "warmup");
+        const unsigned request = reset == selection ? 6 : 2;
+        const auto arrival = reset == fallback ? 0 : 1 + (reset == stale ? 1984 : 2000) * ms;
+        require(!interrupted.limit(reset == redraw ? 125 : 126, arrival, request), "interrupted stream");
+        for (unsigned i = 1; i <= 90; ++i)
+            require(!interrupted.limit(126 + i, 1 + (2000 + i * 16) * ms, request),
+                "short motion cannot inherit eligibility");
+    }
+}
+
+} // namespace
+
 int main()
 {
     using uml::testing::require;
+    testSustainedCadence();
     uml::platform::CompileActivity::History history;
     const std::array<std::uint32_t, 2> words {1, 2}, changed {1, 3};
     require(!history.seen(1, 5, words) && history.seen(1, 5, words), "same compile input");
@@ -37,6 +85,14 @@ int main()
     require(!trace->adaptive(), "grant gate");
     trace->setAdaptive(60);
     require(trace->adaptive() && !trace->spaced(false), "adaptive only");
+#if defined(UML_SUSTAINED_CADENCE) && UML_SUSTAINED_CADENCE
+    const auto request = trace->adaptiveRequest();
+    require(request && trace->adaptiveRequest() == request, "stable policy between selections");
+    trace->setMinimumDuration(false, 60);
+    require(!trace->adaptiveRequest(), "direct ends the previous stream");
+    trace->setAdaptive(60);
+    require(trace->adaptiveRequest() && trace->adaptiveRequest() != request, "fresh adaptive request");
+#endif
     uml::gpu::FrameCadence cadence;
     require(!cadence.limit(1, 1), "initial frame");
     require(cadence.limit(2, 16'000'001), "prior frame outstanding");

@@ -41,11 +41,47 @@ class OneShotCadence final {
     bool limited_ {};
 
 public:
-    bool limit(Word frame, Word arrival)
+    bool limit(Word frame, Word arrival, bool allowed = true)
     {
         const bool busy = cadence_.limit(frame, arrival);
-        limited_ = busy && !limited_;
+        limited_ = allowed && busy && !limited_;
         return limited_;
+    }
+
+    void presented(Word frame) { cadence_.presented(frame); }
+};
+
+/* Presentation sees no guest input events. Use a dense, uninterrupted
+ * stream as a proxy: two seconds of activity and at least 96 preceding
+ * submissions in the last two seconds. A long animation can also qualify. */
+class SustainedCadence final {
+    using Word = std::uint64_t;
+    static constexpr Word window = 2'000'000'000;
+    static constexpr Word pause = 200'000'000;
+    OneShotCadence cadence_;
+    std::array<Word, 96> arrivals_ {};
+    Word first_ {}, last_ {}, previous_ {}, samples_ {};
+    unsigned request_ {};
+
+public:
+    bool limit(Word frame, Word arrival, unsigned request)
+    {
+        if (!request || !arrival || frame <= previous_ || arrival <= last_) {
+            last_ = previous_ = 0;
+            return cadence_.limit(frame, 0, false);
+        }
+        if (request != request_ || !last_ || arrival - last_ >= pause) {
+            request_ = request;
+            first_ = arrival;
+            samples_ = 0;
+        }
+        auto& oldest = arrivals_[samples_ % arrivals_.size()];
+        const bool dense = samples_ >= arrivals_.size() &&
+            arrival - first_ >= window && arrival - oldest <= window;
+        oldest = last_ = arrival;
+        previous_ = frame;
+        ++samples_;
+        return cadence_.limit(frame, arrival, dense);
     }
 
     void presented(Word frame) { cadence_.presented(frame); }
@@ -65,12 +101,29 @@ public:
 
     void setAdaptive(unsigned rate)
     {
+#if defined(UML_SUSTAINED_CADENCE) && UML_SUSTAINED_CADENCE
+        // Distinguish requests even if direct mode drew no intervening frame.
+        // Keep the low two bits equal to 2 across unsigned wraparound.
+        static std::atomic<unsigned> next {2};
+        mode_.store(rate == 60 ? next.fetch_add(4, std::memory_order_relaxed) : 0);
+#else
         mode_.store(rate == 60 ? 2 : 0);
+#endif
+    }
+
+    unsigned adaptiveRequest() const
+    {
+        const unsigned mode = mode_.load(std::memory_order_relaxed);
+        return mode >= 2 ? mode : 0;
     }
 
     bool adaptive() const
     {
+#if defined(UML_SUSTAINED_CADENCE) && UML_SUSTAINED_CADENCE
+        return adaptiveRequest() != 0;
+#else
         return mode_.load(std::memory_order_relaxed) == 2;
+#endif
     }
 
     bool spaced(bool fallback) const
