@@ -421,3 +421,41 @@ def display_samples(events, command, end, *, adaptive):
             raise ValueError("invalid display order")
         yield display - arrival, gap, paced
         last = display
+
+
+def pacing_runs(events, command, end, *, adaptive):
+    """Measure consecutive minimum-duration requests within one recorded action.
+
+    Estimate the trigger using the timestamp immediately before submission.
+    The producer actually decides slightly earlier. A missing callback cannot
+    resolve whether the previous image had already appeared.
+    """
+    rows = sorted((e for e in events if e[0] == 1), key=lambda e: e[2])
+    callbacks = {e[2]: (e[1], e[3]) for e in events if e[0] == 2}
+    counts = dict(submitted=0, paced=0, following_paced=0, longest=0,
+                  matched=0, late_callback=0, unknown_previous=0, proxy_trigger=0)
+    previous = None
+    run = 0
+    for row in rows:
+        _, stamp, frame, arrival, _, paced = row
+        if not command <= arrival < end:
+            previous = row
+            run = 0
+            continue
+        if paced not in (0, 1) or (paced and not adaptive):
+            raise ValueError("unexpected policy flag")
+        counts["submitted"] += 1
+        counts["paced"] += paced
+        counts["following_paced"] += int(paced and run > 0)
+        run = run + 1 if paced else 0
+        counts["longest"] = max(run, counts["longest"])
+        pair = callbacks.get(previous[2]) if previous else None
+        if pair and pair[1] >= previous[1]:
+            pending = pair[0] > stamp and 0 < arrival - previous[3] < 29 * MS
+            counts["proxy_trigger"] += int(pending)
+            counts["matched"] += int(paced and pending)
+            counts["late_callback"] += int(paced and pending and pair[1] <= stamp)
+        else:
+            counts["unknown_previous"] += 1
+        previous = row
+    return counts

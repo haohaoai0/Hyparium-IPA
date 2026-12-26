@@ -68,3 +68,11 @@ class Compilation(unittest.TestCase):
             list(display_samples(events, MS, 5 * MS, adaptive=False))
         with self.assertRaises(ValueError):
             list(display_samples(events + frame(1), MS, 5 * MS, adaptive=True))
+
+    def test_consecutive_requests(self):
+        from transition_metrics import pacing_runs
+        events = [(1, i * MS + 1, i, i * MS, 0, p) for i, p in enumerate([1, 1, 1, 0, 1])]
+        events += [(2, 2 * MS, 0, MS, 0, 0), (2, 3 * MS, 1, 3 * MS, 0, 0)]
+        row = pacing_runs(events, MS, 5 * MS, adaptive=True)
+        self.assertEqual(row, dict(submitted=4, paced=3, following_paced=1, longest=2,
+                                   matched=2, late_callback=1, unknown_previous=2, proxy_trigger=2))
