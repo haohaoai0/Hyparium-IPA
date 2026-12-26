@@ -433,7 +433,12 @@ public:
 	}
 	[[nodiscard]] const FixupTable &fixups() const noexcept { return fixups_; }
 
+#if defined(UML_JIT_INLINE_EMIT) && UML_JIT_INLINE_EMIT
+	/* Expose the checked append to lowerings in other translation units. */
+	void emit(std::uint32_t word) noexcept { append_word(word); }
+#else
 	void emit(std::uint32_t word) noexcept;
+#endif
 	/* `host` = value, in as few words as MOVZ and MOVK take. */
 	void load_constant(unsigned host, std::uint64_t value) noexcept;
 	/* host = guest x`guest`, or guest x`guest` = host, for a register that
@@ -571,6 +576,15 @@ public:
 	[[nodiscard]] bool number_sites(std::uint32_t base) noexcept;
 
 private:
+	void append_word(std::uint32_t word) noexcept
+	{
+		if (count_ >= word_limit_) {
+			exhaust();
+			return;
+		}
+		words_[count_++] = word;
+	}
+
 	void branch_to_exit(ExitKind kind, std::uint32_t index) noexcept;
 	/* The unit does not fit the builder. */
 	void exhaust() noexcept
