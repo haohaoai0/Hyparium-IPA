@@ -4,10 +4,97 @@
 #include "compile_activity.hpp"
 #include "delivery_trial.hpp"
 #include "transition_trace.hpp"
+#include "transport_trial.hpp"
 
+#include <chrono>
 #include <memory>
+#include <semaphore>
+#include <thread>
 
 namespace {
+
+void testTransportTrial()
+{
+    using namespace std::chrono_literals;
+    using uml::testing::require;
+    uml::gpu::TransportTrial trial;
+    std::atomic_bool running {true};
+    require(!trial.start(running), "no worker registered");
+    for (const auto qos : {QOS_CLASS_USER_INITIATED, QOS_CLASS_USER_INTERACTIVE}) {
+        std::binary_semaphore ready(0), finish(0);
+        std::thread worker([&] {
+            require(!pthread_set_qos_class_self_np(qos, 0), "set test worker QoS");
+            trial.connect();
+            ready.release();
+            require(finish.try_acquire_for(5s), "worker exit deadline");
+            trial.disconnect();
+        });
+        require(ready.try_acquire_for(5s), "worker registration deadline");
+        running.store(false);
+        require(!trial.start(running), "shutdown vetoes new requests");
+        running.store(true);
+        const auto first = trial.start(running);
+        if (qos == QOS_CLASS_USER_INTERACTIVE) {
+            require(!first, "skip an interactive worker");
+        } else {
+            require(first && !trial.start(running), "one live request");
+            for (const bool flush : {false, true}) {
+                const auto sample = trial.snapshot(flush);
+                trial.completed(flush, sample);
+                require(sample && trial.snapshot(flush) == sample + 1, "count both command kinds");
+            }
+            const auto stale = trial.snapshot(false);
+            trial.stop("direct");
+            require(!trial.snapshot(false) && !trial.snapshot(true), "stop invalidates both counters");
+            const auto second = trial.start(running);
+            require(second && second != first, "fresh serial");
+            trial.stop("timeout", first);
+            trial.completed(false, stale);
+            require(trial.snapshot(false) == (std::uint64_t {second} << 32), "reject stale timer and command");
+            trial.stop("timeout", second);
+            require(!trial.snapshot(false) && trial.start(running), "timeout then restart");
+            trial.stop("inactive");
+            require(!trial.snapshot(true) && trial.start(running), "deactivate then restart");
+        }
+        finish.release();
+        worker.join();
+        require(!trial.snapshot(true) && !trial.start(running), "disconnect cancels and unregisters");
+    }
+}
+
+void testTransportTimeline()
+{
+    using uml::testing::require;
+    uml::gpu::TransportTimeline timeline;
+    using Event = uml::gpu::TransitionTrace::Event;
+    timeline.begin(1, false, false, 0);
+    timeline.submitted(7);
+    timeline.submitted(12);
+    timeline.begin(1, true, true, 33);
+    timeline.begin(1, true, true, 45);
+    require(!timeline.arrival(1, 3)[0], "blocked flush not presented");
+    timeline.begin(1, true, false, 50);
+    require(timeline.arrival(1, 3) == Event {7, 33, 3, 17, 2, 19}, "first retry and total submit wall time");
+    require(!timeline.arrival(2, 3)[0] && !timeline.arrival(0, 3)[0], "no stale windows");
+    timeline.begin(1, true, true, 55);
+    timeline.begin(1, false, false, 0);
+    timeline.begin(1, true, false, 60);
+    require(timeline.arrival(1, 4) == Event {7, 60, 4, 0, 2, 19}, "intervening control cancels retry");
+    timeline.begin(1, true, true, 61);
+    timeline.begin(2, true, false, 80);
+    require(timeline.arrival(2, 5) == Event {7, 80, 5, 0, 0, 0}, "new capture clears retries and counts");
+    auto trace = std::make_unique<uml::gpu::TransitionTrace>();
+    const auto token = trace->begin();
+    for (unsigned frame = 1; frame <= 60 * 30; ++frame) {
+        timeline.begin(token, true, false, frame);
+        trace->add(token, timeline.arrival(token, frame));
+        for (const unsigned kind : {1, 2, 3})
+            trace->add(token, {kind, frame, frame});
+    }
+    trace->finish([](auto events, auto lost) {
+        require(events.size() == 7200 && !lost, "thirty seconds at sixty complete frames per second");
+    });
+}
 
 void testDeliveryTrial()
 {
@@ -96,6 +183,8 @@ void testSustainedCadence()
 int main()
 {
     using uml::testing::require;
+    testTransportTrial();
+    testTransportTimeline();
     testDeliveryTrial();
     testSustainedCadence();
     uml::platform::CompileActivity::History history;

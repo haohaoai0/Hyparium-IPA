@@ -3,6 +3,12 @@
 #include "gpu_vhost_user_server.hpp"
 
 #include "deferred_fences.hpp"
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+#include "transition_trace.hpp"
+#include "transport_trial.hpp"
+#include <cstdlib>
+#include <time.h>
+#endif
 #if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
 #include "delivery_trial.hpp"
 #endif
@@ -328,8 +334,17 @@ public:
             responseCapacity < sizeof(protocol::GpuControlHeader)) {
             return {.action = uml::virtio::VhostUserQueueAction::complete};
         }
-        if (!fences_.empty() && !fences_.orderingRelaxed() &&
-            !gpu_.canProcessWhileFencesPending(request, cursorQueue)) {
+        const bool blocked = !fences_.empty() && !fences_.orderingRelaxed() &&
+            !gpu_.canProcessWhileFencesPending(request, cursorQueue);
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+        const auto token = cursorQueue ? 0 : transitionTrace().active();
+        const bool flush = !cursorQueue && request.size() >= sizeof(protocol::GpuControlHeader) &&
+            loadUnaligned<protocol::GpuControlHeader>(request.data()).type ==
+                static_cast<std::uint32_t>(protocol::GpuCommand::resourceFlush);
+        if (token)
+            transportTimeline.begin(token, flush, blocked, flush ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0);
+#endif
+        if (blocked) {
             return {.action = uml::virtio::VhostUserQueueAction::retry};
         }
 
@@ -347,8 +362,21 @@ public:
             const ScopedGraphicsCall call(waitFiguresOfGpu(),
                 GraphicsActivity::command, subject.command, subject.context,
                 subject.sizeA, subject.sizeB);
-            return gpu_.processWithDeferredFence(
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+            const bool submit = !cursorQueue &&
+                subject.command == static_cast<std::uint32_t>(protocol::GpuCommand::submit3d);
+            const auto sample = submit || flush ? transportTrial.snapshot(flush) : 0;
+            const auto before = token && submit ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+#endif
+            auto reply = gpu_.processWithDeferredFence(
                 request, cursorQueue, requestId, responseCapacity);
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+            if (before)
+                transportTimeline.submitted(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - before);
+            if (sample)
+                transportTrial.completed(flush, sample);
+#endif
+            return reply;
         }();
         if (const auto error = errorReplyType(result.response))
             waitFiguresOfGpu().noteErrorReply(error);
@@ -765,6 +793,9 @@ public:
 
     void reset() noexcept override
     {
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+        transportTimeline = {};
+#endif
         cancelFenceTimer(eventQueue_.get());
         pollDeadline_.disarmed();
         fences_.clear();
@@ -1004,6 +1035,12 @@ public:
     void setStopRequest(
         const std::atomic_bool* stopRequested) noexcept override
     {
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+        if (stopRequested && std::getenv("VMTEST_LOCAL_PROBE28"))
+            transportTrial.connect();
+        if (!stopRequested)
+            transportTrial.disconnect();
+#endif
         gpu_.setStopRequest(stopRequested);
     }
 

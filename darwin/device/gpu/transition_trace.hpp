@@ -185,7 +185,7 @@ private:
     std::array<Event, 32768> events_;
 };
 
-#if defined(UML_TRANSITION_TRACE)
+#if defined(UML_TRANSITION_TRACE) || (defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL)
 inline TransitionTrace& transitionTrace()
 {
     static auto* trace = new TransitionTrace;

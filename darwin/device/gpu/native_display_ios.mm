@@ -7,6 +7,9 @@
 #include "present_pacer.hpp"
 #if defined(UML_TRANSITION_TRACE)
 #include "transition_trace.hpp"
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+#include "transport_trial.hpp"
+#endif
 #if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
 #include "delivery_trial.hpp"
 #endif
@@ -189,6 +192,9 @@ struct NativeDisplayState final :
     id sceneDisconnectObserver;
 #if defined(UML_TRANSITION_TRACE)
     id durationObserver;
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+    id deactivateObserver;
+#endif
 #if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
     double refreshUntil {};
 #endif
@@ -313,15 +319,31 @@ void NativeDisplayState::attachView(void* nativeView)
         auto weak = state->weak_from_this();
 #if defined(UML_TRANSITION_TRACE)
         if (state->grantedRate == 60 && std::getenv("VMTEST_LOCAL_PROBE28")) {
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+            state->deactivateObserver = [center addObserverForName:UISceneWillDeactivateNotification
+                object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) {
+                    if (auto locked = weak.lock(); locked && locked->running.load())
+                        transportTrial.stop("inactive");
+                }];
+#endif
             state->durationObserver = [center addObserverForName:@"HostTransitionDuration"
                 object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* note) {
                     auto locked = weak.lock();
                     if (!locked || !locked->running.load()) return;
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+                    const bool transport = [note.object isEqual:@"transport"];
+                    if (!transport && ([note.object isEqual:@"direct"] || [note.object isEqual:@"adaptive"] ||
+                        [note.object isEqual:@"spacing"] || [note.object isEqual:@"refresh"] ||
+                        [note.object isEqual:@"fence"]))
+                        transportTrial.stop("direct");
+#elif defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+                    constexpr bool transport = false;
+#endif
 #if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
                     using Mode = DeliveryTrial::Mode;
                     const bool fence = [note.object isEqual:@"fence"];
                     const bool refresh = [note.object isEqual:@"refresh"];
-                    if (!fence && !refresh && ![note.object isEqual:@"adaptive"] &&
+                    if (!transport && !fence && !refresh && ![note.object isEqual:@"adaptive"] &&
                         ![note.object isEqual:@"spacing"] && ![note.object isEqual:@"direct"])
                         return;
                     const auto previous = deliveryTrial.select(
@@ -342,6 +364,24 @@ void NativeDisplayState::attachView(void* nativeView)
                     if (fence || refresh) {
                         transitionTrace().setMinimumDuration(false, locked->grantedRate);
                         std::fprintf(stderr, "Transition minimum=%s grant=60\n", fence ? "fence" : "refresh");
+                        return;
+                    }
+#endif
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+                    if (transport) {
+                        transitionTrace().setMinimumDuration(false, locked->grantedRate);
+                        UIWindowScene* scene = locked->viewScene();
+                        const unsigned serial = scene && scene.activationState == UISceneActivationStateForegroundActive
+                            ? transportTrial.start(locked->running) : 0;
+                        if (!serial) {
+                            std::fprintf(stderr, "Transport unavailable\n");
+                            return;
+                        }
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 180 * NSEC_PER_SEC),
+                            dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                                transportTrial.stop("timeout", serial);
+                            });
+                        std::fprintf(stderr, "Transition minimum=transport grant=60\n");
                         return;
                     }
 #endif
@@ -870,6 +910,10 @@ void NativeDisplayState::shutdown() noexcept
 {
     if (!running.exchange(false, std::memory_order_acq_rel))
         return;
+#if defined(UML_TRANSITION_TRACE) && defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+    if (grantedRate == 60 && std::getenv("VMTEST_LOCAL_PROBE28"))
+        transportTrial.stop("shutdown");
+#endif
     {
         std::lock_guard lock(resizeLifecycleMutex);
         resizeInProgress.store(true, std::memory_order_release);
@@ -892,6 +936,12 @@ void NativeDisplayState::shutdown() noexcept
         if (state->sceneActivateObserver != nil)
             [center removeObserver:state->sceneActivateObserver];
 #if defined(UML_TRANSITION_TRACE)
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+        if (state->deactivateObserver) {
+            [center removeObserver:state->deactivateObserver];
+            state->deactivateObserver = nil;
+        }
+#endif
         if (state->durationObserver) {
             [center removeObserver:state->durationObserver];
             state->durationObserver = nil;

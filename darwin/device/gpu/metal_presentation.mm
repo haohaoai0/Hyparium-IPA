@@ -3,6 +3,9 @@
 #include "metal_presentation.hpp"
 #if defined(UML_TRANSITION_TRACE)
 #include "transition_trace.hpp"
+#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+#include "transport_trial.hpp"
+#endif
 #if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
 #include "delivery_trial.hpp"
 #endif
@@ -467,6 +470,10 @@ struct MetalPresentationState final :
                 return PresentOutcome::unsupported;
             }
             bool superseded = false;
+#if defined(UML_TRANSITION_TRACE) && defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+            const auto capture = transitionTrace().active();
+            std::uint64_t generation = 0;
+#endif
             {
                 std::lock_guard lock(presentationMutex);
                 superseded = latestContentGeneration >
@@ -484,7 +491,17 @@ struct MetalPresentationState final :
                 fallbackTexture = nil;
                 ++latestContentGeneration;
                 ++latestPresentationGeneration;
+#if defined(UML_TRANSITION_TRACE) && defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+                generation = latestContentGeneration;
+#endif
             }
+#if defined(UML_TRANSITION_TRACE) && defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+            if (capture) {
+                const auto event = transportTimeline.arrival(capture, generation);
+                if (event[0])
+                    transitionTrace().add(capture, event);
+            }
+#endif
             if (superseded)
                 droppedFrames.fetch_add(1, std::memory_order_relaxed);
             if (!directPathReported.exchange(true, std::memory_order_relaxed)) {
