@@ -141,6 +141,23 @@ def page_count(size: int) -> int:
     return (size + PAGE_BYTES - 1) // PAGE_BYTES
 
 
+def _write_summary(samples_ns: list[int]) -> str:
+    """Summarize completed logical writes, including any retries, in milliseconds."""
+    samples_ns.sort()
+    count = len(samples_ns)
+
+    def percentile(percent: int) -> float:
+        # Nearest rank, including for a single write.
+        return samples_ns[(count * percent - 1) // 100] / 1_000_000
+
+    tail = (count + 99) // 100
+    return (
+        f"logical writes: n={count} total_ms={sum(samples_ns) / 1_000_000:.3f} "
+        f"p50_ms={percentile(50):.3f} p95_ms={percentile(95):.3f} p99_ms={percentile(99):.3f} "
+        f"max_ms={samples_ns[-1] / 1_000_000:.3f} top1_ms={sum(samples_ns[-tail:]) / 1_000_000:.3f}"
+    )
+
+
 @dataclass(frozen=True)
 class Request:
     command: int
@@ -203,11 +220,14 @@ class JitService:
             return 0
         pages = page_count(length)
         writes = 0
+        samples_ns: list[int] = []
         started = time.monotonic()
         for start, size in write_spans(address, length, self._mode.pages):
+            before = time.monotonic_ns()
             if not self._write(start, size):
                 self._log(f"the write at page {(start - address) // PAGE_BYTES} of {pages} failed")
                 return 0
+            samples_ns.append(time.monotonic_ns() - before)
             writes += 1
             self.prepared_pages += page_count(size)
         seconds = time.monotonic() - started
@@ -215,6 +235,7 @@ class JitService:
             f"prepared {address:#x}+{length:#x}: {pages} pages in {seconds:.1f} s "
             f"({self._mode}, {writes} writes)"
         )
+        self._log(_write_summary(samples_ns))
         return address
 
 
