@@ -153,7 +153,8 @@ public:
 
     /* A sparse comparison in GPU completion order. A fresh baseline is
      * unknown, and the fingerprint itself never leaves the process. */
-    void compare(Word token, Word frame, Word fingerprint, Word now)
+    void compare(Word token, Word frame, Word fingerprint, Word now,
+        Word arms = 0, Word ticks = 0)
     {
         Word change = 2;
         {
@@ -163,7 +164,7 @@ public:
             previous_ = fingerprint;
             known_ = true;
         }
-        add(token, {3, now, frame, change});
+        add(token, {3, now, frame, change, arms, ticks});
     }
 
     template <class Export>

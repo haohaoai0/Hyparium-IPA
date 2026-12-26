@@ -7,6 +7,9 @@
 #include "present_pacer.hpp"
 #if defined(UML_TRANSITION_TRACE)
 #include "transition_trace.hpp"
+#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+#include "delivery_trial.hpp"
+#endif
 #endif
 
 #import <Metal/Metal.h>
@@ -186,6 +189,9 @@ struct NativeDisplayState final :
     id sceneDisconnectObserver;
 #if defined(UML_TRANSITION_TRACE)
     id durationObserver;
+#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+    double refreshUntil {};
+#endif
 #endif
     id sceneActivateObserver;
     __weak MTKView* view;
@@ -311,6 +317,34 @@ void NativeDisplayState::attachView(void* nativeView)
                 object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* note) {
                     auto locked = weak.lock();
                     if (!locked || !locked->running.load()) return;
+#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+                    using Mode = DeliveryTrial::Mode;
+                    const bool fence = [note.object isEqual:@"fence"];
+                    const bool refresh = [note.object isEqual:@"refresh"];
+                    if (!fence && !refresh && ![note.object isEqual:@"adaptive"] &&
+                        ![note.object isEqual:@"spacing"] && ![note.object isEqual:@"direct"])
+                        return;
+                    const auto previous = deliveryTrial.select(
+                        fence ? Mode::fence : refresh ? Mode::refresh : Mode::direct, locked->grantedRate);
+                    if (previous.mode == Mode::refresh) {
+                        locked->stopLink();
+                        locked->refreshUntil = 0.0;
+                    }
+                    if (previous.mode != Mode::direct) {
+                        std::fprintf(stderr,
+                            "Transition hits=%s arms=%llu ticks=%llu near60=%llu interval_us=%llu\n",
+                            previous.mode == Mode::fence ? "fence" : "refresh",
+                            static_cast<unsigned long long>(previous.arms),
+                            static_cast<unsigned long long>(previous.ticks),
+                            static_cast<unsigned long long>(previous.near60),
+                            static_cast<unsigned long long>(previous.meanMicroseconds()));
+                    }
+                    if (fence || refresh) {
+                        transitionTrace().setMinimumDuration(false, locked->grantedRate);
+                        std::fprintf(stderr, "Transition minimum=%s grant=60\n", fence ? "fence" : "refresh");
+                        return;
+                    }
+#endif
                     if ([note.object isEqual:@"adaptive"]) {
                         transitionTrace().setAdaptive(locked->grantedRate);
                         std::fprintf(stderr, "Transition minimum=adaptive grant=60\n");
@@ -531,8 +565,17 @@ void NativeDisplayState::requestRedraw() noexcept
         if (!state->running.load(std::memory_order_acquire))
             return;
         MTKView* nativeView = state->view;
-        if (nativeView != nil)
+        if (nativeView != nil) {
             [nativeView draw];
+#if defined(UML_TRANSITION_TRACE) && defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+            /* Ask for a steady refresh only while drawing. Submissions
+             * stay on the direct path and never wait for the link. */
+            if (deliveryTrial.refresh()) {
+                state->refreshUntil = CACurrentMediaTime() + 0.1;
+                state->wakeLink();
+            }
+#endif
+        }
     });
 }
 
@@ -623,8 +666,13 @@ void NativeDisplayState::wakeLink() noexcept
         linkScene = scene;
         requestedRange = {};
     }
-    applyLinkRange(pacer.wake(
-        CACurrentMediaTime(), guestFramesOffered(), linkCeiling(scene)));
+#if defined(UML_TRANSITION_TRACE) && defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+    if (grantedRate == 60U && deliveryTrial.refresh())
+        applyLinkRange({60.0F, 60.0F, 60.0F});
+    else
+#endif
+        applyLinkRange(pacer.wake(
+            CACurrentMediaTime(), guestFramesOffered(), linkCeiling(scene)));
     linkAwake.store(true, std::memory_order_seq_cst);
     link.paused = NO;
     ++reportWakes;
@@ -733,6 +781,16 @@ void NativeDisplayState::linkTick(CADisplayLink* ticking) noexcept
         followScene();
         return;
     }
+#if defined(UML_TRANSITION_TRACE) && defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+    if (grantedRate == 60U) {
+        deliveryTrial.tick(ticking.targetTimestamp - ticking.timestamp);
+        if (!deliveryTrial.refresh() || CACurrentMediaTime() >= refreshUntil) {
+            linkAwake.store(false, std::memory_order_seq_cst);
+            ticking.paused = YES;
+        }
+        return;
+    }
+#endif
     /* A frame that arrives from here on is a frame for the next tick, so the
      * flag is taken before the decision is made. */
     const bool waiting = frameWaiting.exchange(false, std::memory_order_seq_cst);
@@ -837,6 +895,9 @@ void NativeDisplayState::shutdown() noexcept
         if (state->durationObserver) {
             [center removeObserver:state->durationObserver];
             state->durationObserver = nil;
+#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+            deliveryTrial.select(DeliveryTrial::Mode::direct, 0);
+#endif
             transitionTrace().setMinimumDuration(false, 0);
         }
 #endif

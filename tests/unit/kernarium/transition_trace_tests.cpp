@@ -2,11 +2,51 @@
 
 #include "require.hpp"
 #include "compile_activity.hpp"
+#include "delivery_trial.hpp"
 #include "transition_trace.hpp"
 
 #include <memory>
 
 namespace {
+
+void testDeliveryTrial()
+{
+    using uml::gpu::DeliveryTrial;
+    using uml::testing::require;
+    using Mode = DeliveryTrial::Mode;
+    DeliveryTrial trial;
+    require(!trial.refresh() && trial.interval(100, true) == 100, "direct by default");
+    trial.select(Mode::fence, 120);
+    require(trial.interval(100, true) == 100, "preserve high-rate poll");
+    trial.select(Mode::refresh, 120);
+    require(!trial.refresh(), "preserve high-rate display link");
+
+    trial.select(Mode::fence, 60);
+    require(trial.interval(100, false) == 100, "no renderer-only polling change");
+    for (int delay : {100, 200, 400, 800})
+        require(trial.interval(delay, true) == delay / 2, "shorter initial waits");
+    require(trial.interval(1000, true) == 1000, "keep the backoff tail");
+    trial.tick(1.0 / 60.0);
+    require(!trial.refresh() && trial.arms() == 4 && !trial.ticks(), "poll trial only");
+    const auto fence = trial.select(Mode::refresh, 60);
+    require(fence.mode == Mode::fence && fence.arms == 4 && !fence.meanMicroseconds(),
+        "report the previous trial");
+    require(trial.refresh() && trial.interval(100, true) == 100 && !trial.arms(),
+        "no overlap between trials");
+
+    trial.tick(0);
+    trial.tick(-1);
+    trial.tick(1.0 / 60.0);
+    trial.tick(1.0 / 120.0);
+    const auto refresh = trial.select(Mode::direct, 60);
+    require(refresh.mode == Mode::refresh && refresh.ticks == 2 && refresh.near60 == 1 &&
+            refresh.meanMicroseconds() == 12500 && refresh.arms == 0,
+        "positive intervals only, distinguish the actual refresh");
+    require(!trial.refresh() && !trial.ticks() && !trial.arms(), "reset on return to direct");
+    trial.select(Mode::fence, 60);
+    require(trial.interval(200, true) == 100, "second poll trial");
+    require(trial.select(Mode::fence, 60).arms == 1 && !trial.arms(), "fresh counters on reselection");
+}
 
 void testSustainedCadence()
 {
@@ -56,6 +96,7 @@ void testSustainedCadence()
 int main()
 {
     using uml::testing::require;
+    testDeliveryTrial();
     testSustainedCadence();
     uml::platform::CompileActivity::History history;
     const std::array<std::uint32_t, 2> words {1, 2}, changed {1, 3};
@@ -121,10 +162,13 @@ int main()
     require(!trace->adaptive(), "restore direct");
     const auto first = trace->begin();
     trace->compare(first, 1, 123, 20);
-    trace->compare(first, 2, 123, 40);
-    trace->compare(first, 3, 456, 60);
+    trace->compare(first, 2, 123, 40, 7, 0);
+    trace->compare(first, 3, 456, 60, 0, 8);
     trace->finish([](auto events, auto lost) {
         require(events.size() == 3 && !lost, "frame count");
+        require(!events[0][4] && !events[0][5] && events[1][4] == 7 && !events[1][5] &&
+                !events[2][4] && events[2][5] == 8,
+            "per-submission counters at completion");
         require(events[0][3] == 2 && !events[1][3] && events[2][3] == 1, "change flags");
     });
     require(!trace->active(), "window closed");

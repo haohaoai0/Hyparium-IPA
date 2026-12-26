@@ -3,6 +3,9 @@
 #include "metal_presentation.hpp"
 #if defined(UML_TRANSITION_TRACE)
 #include "transition_trace.hpp"
+#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+#include "delivery_trial.hpp"
+#endif
 #import <QuartzCore/QuartzCore.h>
 #endif
 
@@ -758,6 +761,12 @@ struct MetalPresentationState final :
                                     destinationBytesPerImage:1024];
                             }
                             [blit endEncoding];
+#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+                            const auto arms = deliveryTrial.arms();
+                            const auto ticks = deliveryTrial.ticks();
+#else
+                            constexpr std::uint64_t arms = 0, ticks = 0;
+#endif
                             [buffer addCompletedHandler:^(id<MTLCommandBuffer> done) {
                                 if (done.status != MTLCommandBufferStatusCompleted) return;
                                 auto* pixels = static_cast<const std::uint32_t*>(lines.contents);
@@ -765,7 +774,7 @@ struct MetalPresentationState final :
                                 for (unsigned i = 0; i < 768; ++i)
                                     fingerprint = fingerprint * 65599 + pixels[i];
                                 transitionTrace().compare(token, contentGeneration, fingerprint,
-                                    clock_gettime_nsec_np(CLOCK_UPTIME_RAW));
+                                    clock_gettime_nsec_np(CLOCK_UPTIME_RAW), arms, ticks);
                             }];
                         }
                     }
@@ -784,6 +793,13 @@ struct MetalPresentationState final :
 #if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
                 if (frameStatisticsInterval() > 0.0) {
                     auto shown = shared_from_this();
+#if defined(UML_TRANSITION_TRACE) && defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+                    /* The existing counter also counts overlap with a frame
+                     * already submitted. This snapshot is not a second drop. */
+                    const auto overlaps = token && arrived ?
+                        droppedFrames.load(std::memory_order_relaxed) : 0;
+                    const auto wait = static_cast<std::uint64_t>(acquireSeconds * 1e9);
+#endif
                     [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
                         shown->notePresented(presented.presentedTime);
 #if defined(UML_TRANSITION_TRACE)
@@ -791,7 +807,11 @@ struct MetalPresentationState final :
                             shown->cadence.presented(contentGeneration);
                         if (token && arrived)
                             transitionTrace().add(token, {2, clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
-                                contentGeneration, static_cast<std::uint64_t>(presented.presentedTime * 1e9)});
+                                contentGeneration, static_cast<std::uint64_t>(presented.presentedTime * 1e9),
+#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+                                overlaps, wait,
+#endif
+                            });
 #endif
                     }];
                 }

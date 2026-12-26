@@ -3,6 +3,9 @@
 #include "gpu_vhost_user_server.hpp"
 
 #include "deferred_fences.hpp"
+#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+#include "delivery_trial.hpp"
+#endif
 #include "platform/descriptor.hpp"
 #include "platform/graphics_wait_figures.hpp"
 #include "protocol.hpp"
@@ -1055,6 +1058,9 @@ private:
      * that is armed. */
     void armPoll(std::intptr_t microseconds)
     {
+#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
+        microseconds = deliveryTrial.interval(microseconds, !fences_.empty());
+#endif
         pollDeadline_.arm(
             DeferredFences::Clock::now(),
             microseconds,
