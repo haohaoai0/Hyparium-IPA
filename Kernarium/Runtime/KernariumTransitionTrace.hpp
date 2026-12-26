@@ -8,6 +8,10 @@
 #endif
 #include "runtime/vcpu_carrier_name.hpp"
 
+#if defined(UML_JIT_UNIT_TRIAL)
+#include "platform/unit_trial.hpp"
+#endif
+
 #import <Foundation/Foundation.h>
 
 #include <cstring>
@@ -68,6 +72,21 @@ public:
             addObserverForName:@"HostTransitionCapture" object:nil queue:nil
             usingBlock:^(NSNotification* note) {
                 auto& trace = uml::gpu::transitionTrace();
+#if defined(UML_JIT_UNIT_TRIAL)
+                if ([note.object isKindOfClass:NSMutableDictionary.class]) {
+                    NSMutableDictionary* message = note.object;
+                    auto& trial = uml::platform::unitTrial;
+                    if ([message[@"op"] isEqual:@"unitStatus"]) {
+                        message[@"result"] = @(trial.confirmedLimit());
+                    } else if ([message[@"op"] isEqual:@"unitThree"] ||
+                               [message[@"op"] isEqual:@"unitSix"]) {
+                        const bool compact = [message[@"op"] isEqual:@"unitThree"];
+                        trial.select(compact);
+                        message[@"result"] = @(compact ? 3 : 6);
+                    }
+                    return;
+                }
+#endif
                 if ([note.object isKindOfClass:NSMutableData.class]) {
                     NSMutableData* result = note.object;
 #if defined(UML_BATCH_TIMES)
