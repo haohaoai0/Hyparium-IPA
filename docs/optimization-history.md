@@ -1105,6 +1105,11 @@ on each thread to avoid shared lock contention. Accepted, with larger copy and
 signal gains on the phone than on the Mac. Cache only locally owned direct
 slots so that one writer guard can invalidate verdicts before slot changes.
 
+Keep a second same-epoch slot to avoid locking on direct-map collisions.
+Rejected as a default. The extra slot served lookups, but warm launches
+still took the locked path more often and usually slowed down. Measure
+fallback rates per workload and reverse the order of paired runs.
+
 ## SLiRP queue notifications
 
 | Attempt | Disposition and lesson |
