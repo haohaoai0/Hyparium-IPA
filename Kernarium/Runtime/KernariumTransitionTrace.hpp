@@ -8,6 +8,9 @@
 #endif
 #include "runtime/vcpu_carrier_name.hpp"
 
+#if defined(UML_JIT_FETCH_TRIAL)
+#include "platform/fetch_trial.hpp"
+#endif
 #if defined(UML_JIT_UNIT_TRIAL)
 #include "platform/unit_trial.hpp"
 #endif
@@ -72,6 +75,26 @@ public:
             addObserverForName:@"HostTransitionCapture" object:nil queue:nil
             usingBlock:^(NSNotification* note) {
                 auto& trace = uml::gpu::transitionTrace();
+#if defined(UML_JIT_FETCH_TRIAL)
+                if ([note.object isKindOfClass:NSMutableDictionary.class]) {
+                    NSMutableDictionary* message = note.object;
+                    auto& fetch = uml::platform::fetchTrial;
+                    if ([message[@"op"] isEqual:@"fetchStatus"]) {
+                        const unsigned width = fetch.confirmedWidth();
+                        const auto counts = fetch.snapshot(width == 16);
+                        message[@"result"] = [NSString stringWithFormat:@"%@ %@ %@",
+                            @(width), @(counts.calls), @(counts.words)];
+                        return;
+                    }
+                    if ([message[@"op"] isEqual:@"fetchOne"] ||
+                        [message[@"op"] isEqual:@"fetchGroup"]) {
+                        const bool grouped = [message[@"op"] isEqual:@"fetchGroup"];
+                        fetch.select(grouped);
+                        message[@"result"] = grouped ? @"16" : @"1";
+                        return;
+                    }
+                }
+#endif
 #if defined(UML_JIT_UNIT_TRIAL)
                 if ([note.object isKindOfClass:NSMutableDictionary.class]) {
                     NSMutableDictionary* message = note.object;

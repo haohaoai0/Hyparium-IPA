@@ -131,3 +131,10 @@ change flag compares three interior scanlines, so it can miss local motion.
 The optional scheduler window records per-carrier CPU time, sampled run state
 and the host wait word. A runnable state alone does not establish CPU denial.
 Keep these measurements separate from uninstrumented scores.
+
+With the foreground harness, the optional A64 fetch trial selects a read width
+for new scans. Wait for the scanner to acknowledge it after warm-up. Compare
+differences in the same width's cumulative counters across a measured block.
+Keep the original unit length throughout. Run GPU fence polling and display
+refresh trials separately with single-word fetches and verify the return to
+direct presentation after each trial.
