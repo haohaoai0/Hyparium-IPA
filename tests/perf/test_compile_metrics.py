@@ -55,3 +55,16 @@ class Compilation(unittest.TestCase):
         peer["reply_time"] = 3 * MS
         self.assertEqual(service_waits([rpc], [peer], lambda tid: states if tid == 1 else [(2 * MS, 3 * MS, "running", {})])["wake_context_ms"],
                          dict(outside_observed_rpc=2))
+
+    def test_pacing_samples(self):
+        from transition_metrics import display_samples
+        def frame(i, paced=0):
+            t = i * MS
+            return [(1, t + 100, i, t, 0, paced), (2, t + 900, i, t + 500, 0, 0)]
+        events = frame(0) + frame(1) + frame(2, 1) + frame(3)[:1] + frame(4) + frame(5)
+        self.assertEqual(list(display_samples(events, MS, 5 * MS, adaptive=True)),
+                         [(500, None, 0), (500, MS, 1), (500, None, 0)])
+        with self.assertRaises(ValueError):
+            list(display_samples(events, MS, 5 * MS, adaptive=False))
+        with self.assertRaises(ValueError):
+            list(display_samples(events + frame(1), MS, 5 * MS, adaptive=True))

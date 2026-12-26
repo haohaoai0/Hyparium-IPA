@@ -390,3 +390,34 @@ def service_waits(selected, peers, segments, *, outgoing=()):
             for name, values in (("handler_ms", times), ("wake_context_ms", contexts),
                                   ("same_node_peer_ms", peer_state), ("same_node_codes_ms", peer_codes),
                                   ("peer_blocked_ms", blocking))}
+
+
+def display_samples(events, command, end, *, adaptive):
+    """Yield arrival-to-display time, adjacent gap (or None), and pacing flag.
+
+    Restrict the sample to the requested arrival window. Do not join different
+    gestures, missing callbacks, or presentations with invalid timestamps.
+    """
+    sent = {}
+    shown = {}
+    for kind, stamp, frame, value, _, paced in events:
+        if kind == 1 and command <= value < end:
+            if frame in sent or value > stamp or paced not in (0, 1) or (paced and not adaptive):
+                raise ValueError("invalid submission or cadence")
+            sent[frame] = stamp, value, paced
+        elif kind == 2:
+            if frame in shown:
+                raise ValueError("repeated presentation")
+            shown[frame] = value
+    last = None
+    for frame in sorted(sent):
+        stamp, arrival, paced = sent[frame]
+        display = shown.get(frame)
+        if display is None or display < stamp:
+            last = None
+            continue
+        gap = display - last if last is not None else None
+        if gap is not None and gap <= 0:
+            raise ValueError("invalid display order")
+        yield display - arrival, gap, paced
+        last = display
