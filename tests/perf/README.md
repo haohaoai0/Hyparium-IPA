@@ -138,3 +138,9 @@ differences in the same width's cumulative counters across a measured block.
 Keep the original unit length throughout. Run GPU fence polling and display
 refresh trials separately with single-word fetches and verify the return to
 direct presentation after each trial.
+
+[`gesture_profiles.py`](gesture_profiles.py) derives two diagnostic variants
+from the pinned launcher swipe loop. Both directions use matching foreground
+guards. The spaced variant pauses before the guard at every reversal. Compare
+each pair in both orders, separately from scores. Shell timestamps locate
+commands only. Verify actual input delivery before attributing a gap to touch.
