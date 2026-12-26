@@ -829,6 +829,7 @@ Compilation, dispatch, and linking costs were evaluated in host instructions per
 
 | Attempt | Disposition and lesson |
 | --- | --- |
+| Batch A64 instruction fetches within an executable page on a translation miss | Rejected as a default. Fewer mapping lookups preserved the decoded prefix, but the scroll and warm-launch gains failed to repeat with the candidate first and last. Keep unit length and cached code fixed when testing fetch work. |
 | Take a compilation's working containers (the emitter's word, label and patch lists, the compilers' cold-path lists) from a per-executor bump arena | Accepted. Moving per-block temporary containers into a resettable per-executor bump arena (with heap fallback) eliminated per-block heap allocations, produced identical code, and cut Android boot host instructions substantially. Allocator overhead, not emission, dominated compilation. |
 | Resolve the thread-local cells that every block run set or read (the active host capabilities, the store participant, the note of an IC IVAU at an unmapped address) once per entry loop | Accepted. Resolving Apple thread-local variables once per entry loop instead of per block dispatch cut retired instructions per entry, though wall time moved less because the calls were well predicted. |
 | Read the host capabilities once per compilation, not at each lowering | Accepted, small. Capturing host capabilities once per compilation removed repeated thread-local calls during A64 lowering and sped A64 compile time with identical emitted code. |
