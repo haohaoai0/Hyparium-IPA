@@ -311,6 +311,11 @@ void NativeDisplayState::attachView(void* nativeView)
                 object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* note) {
                     auto locked = weak.lock();
                     if (!locked || !locked->running.load()) return;
+                    if ([note.object isEqual:@"adaptive"]) {
+                        transitionTrace().setAdaptive(locked->grantedRate);
+                        std::fprintf(stderr, "Transition minimum=adaptive grant=60\n");
+                        return;
+                    }
                     const bool enabled = [note.object isEqual:@"spacing"];
                     if (!enabled && ![note.object isEqual:@"direct"]) return;
                     transitionTrace().setMinimumDuration(enabled, locked->grantedRate);

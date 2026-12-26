@@ -9,6 +9,30 @@
 
 namespace uml::gpu {
 
+/* One producer per display. Presentation callbacks can arrive late or out
+ * of order. A burst starts with a direct frame after any long arrival gap. */
+class FrameCadence final {
+    using Word = std::uint64_t;
+    Word previous_ {}, arrival_ {};
+    std::atomic<Word> shown_ {};
+
+public:
+    bool limit(Word frame, Word arrival)
+    {
+        const bool busy = frame > previous_ && arrival_ && arrival > arrival_ &&
+            arrival - arrival_ < 29'000'000 && shown_.load(std::memory_order_relaxed) < previous_;
+        previous_ = frame;
+        arrival_ = arrival;
+        return busy;
+    }
+
+    void presented(Word frame)
+    {
+        Word last = shown_.load(std::memory_order_relaxed);
+        while (last < frame && !shown_.compare_exchange_weak(last, frame, std::memory_order_relaxed)) {}
+    }
+};
+
 /* A short diagnostic window. Never retain images, thread names or addresses.
  * Callbacks may arrive after a new measurement has begun. */
 class TransitionTrace final {
@@ -18,12 +42,22 @@ public:
 
     void setMinimumDuration(bool requested, unsigned rate)
     {
-        spaced_.store(requested && rate == 60);
+        mode_.store(requested && rate == 60 ? 1 : 0);
+    }
+
+    void setAdaptive(unsigned rate)
+    {
+        mode_.store(rate == 60 ? 2 : 0);
+    }
+
+    bool adaptive() const
+    {
+        return mode_.load(std::memory_order_relaxed) == 2;
     }
 
     bool spaced(bool fallback) const
     {
-        return !fallback && spaced_.load(std::memory_order_relaxed);
+        return !fallback && mode_.load(std::memory_order_relaxed) == 1;
     }
 
     Word begin()
@@ -70,7 +104,7 @@ public:
     }
 
 private:
-    std::atomic_bool spaced_ {};
+    std::atomic<unsigned> mode_ {};
     std::mutex lock_;
     std::atomic<Word> active_ {};
     Word serial_ {}, overflow_ {}, previous_ {};

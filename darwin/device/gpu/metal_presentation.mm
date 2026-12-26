@@ -470,7 +470,7 @@ struct MetalPresentationState final :
                     presentedContentGeneration;
                 latestTexture = texture;
 #if defined(UML_TRANSITION_TRACE)
-                arrival = transitionTrace().active() ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+                arrival = (transitionTrace().active() || transitionTrace().adaptive()) ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
 #endif
                 latestSampling = *sampling;
                 latestIsCpu = false;
@@ -728,6 +728,9 @@ struct MetalPresentationState final :
                 [encoder endEncoding];
 #if defined(UML_TRANSITION_TRACE)
                 const auto token = transitionTrace().active();
+                const bool dynamic = transitionTrace().adaptive();
+                const bool limit = dynamic ? cadence.limit(contentGeneration, arrived) :
+                    transitionTrace().spaced(useCpu);
                 if (token && arrived) {
                     /* Sample three interior lines, ignoring status and navigation bars.
                      * Only a change bit is exported. No wait for GPU completion. */
@@ -760,11 +763,11 @@ struct MetalPresentationState final :
                         }
                     }
                     transitionTrace().add(token, {1, clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
-                        contentGeneration, arrived, static_cast<std::uint64_t>(format)});
+                        contentGeneration, arrived, static_cast<std::uint64_t>(format), limit ? 1ULL : 0ULL});
                 }
 #endif
 #if defined(UML_TRANSITION_TRACE)
-                if (transitionTrace().spaced(useCpu))
+                if (limit)
                     [buffer presentDrawable:drawable afterMinimumDuration:0.012];
                 else
 #endif
@@ -777,6 +780,8 @@ struct MetalPresentationState final :
                     [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
                         shown->notePresented(presented.presentedTime);
 #if defined(UML_TRANSITION_TRACE)
+                        if (dynamic && presented.presentedTime > 0.0)
+                            shown->cadence.presented(contentGeneration);
                         if (token && arrived)
                             transitionTrace().add(token, {2, clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
                                 contentGeneration, static_cast<std::uint64_t>(presented.presentedTime * 1e9)});
@@ -953,6 +958,7 @@ struct MetalPresentationState final :
     id<MTLTexture> fallbackTexture;
 #if defined(UML_TRANSITION_TRACE)
     std::uint64_t arrival {};
+    FrameCadence cadence;
 #endif
     id<MTLTexture> latestTexture;
     ScanoutSampling latestSampling;
