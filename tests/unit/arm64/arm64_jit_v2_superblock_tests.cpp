@@ -11,6 +11,11 @@
 
 #include "cpu/arm64/jit/v2/v2_runtime.hpp"
 
+#if defined(UML_JIT_UNIT_TRIAL)
+#include "platform/unit_trial.hpp"
+#include "cpu/arm64/jit/v2/v2_compiler.hpp"
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <charconv>
@@ -257,6 +262,28 @@ void a_superblock_ends_after_its_sixth_conditional()
 	require(result.v2.executed == 15);
 	require_v2_ran(result.v2, 15);
 	require(result.v2.v2_counts.units == 2);
+#if defined(UML_JIT_UNIT_TRIAL)
+	auto &trial = uml::platform::unitTrial;
+	trial.select(true);
+	require(trial.confirmedLimit() == 0);
+	require(uml::cpu::arm64::jit::v2::unit_length(words, true) == 12);
+	require(trial.confirmedLimit() == 0);
+	const auto shorter = compare_case(words, cpu);
+	require(shorter.v2.event == Event::system_call && shorter.v2.executed == 15);
+	require(shorter.v2.cpu.registers[0] == 7);
+	require_v2_ran(shorter.v2, 15);
+	require(shorter.v2.v2_counts.units == 3 && trial.confirmedLimit() == 3);
+	words[5] = cbz(10, 55);
+	cpu.registers[10] = 0;
+	const auto taken = compare_case(words, cpu);
+	require(taken.v2.event == Event::system_call && taken.v2.executed == 8);
+	require(taken.v2.cpu.registers[0] == 1003);
+	require_v2_ran(taken.v2, 8);
+	trial.select(false);
+	require(trial.confirmedLimit() == 0);
+	require(uml::cpu::arm64::jit::v2::unit_length(words) == 12);
+	require(trial.confirmedLimit() == 6);
+#endif
 }
 
 /* Each form of conditional branch, taken at each of the six places a unit

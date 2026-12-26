@@ -17,6 +17,10 @@
 #include "cpu/arm64/jit/v2/v2_system.hpp"
 #include "cpu/host_capabilities.hpp"
 
+#if defined(UML_JIT_UNIT_TRIAL)
+#include "platform/unit_trial.hpp"
+#endif
+
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -1074,6 +1078,10 @@ UnitSpan scan_unit(std::span<const std::uint32_t> words, bool tracked,
 		if (!is_conditional(decoded->kind) || always_taken(words[length - 1]) ||
 		    ++conditionals == maximum_unit_conditionals)
 			break;
+#if defined(UML_JIT_UNIT_TRIAL)
+		if (!tracked && conditionals == 3 && ::uml::platform::unitTrial.stopAtThird())
+			break;
+#endif
 	}
 	annotate(plan, words.first(length));
 	return {length};
