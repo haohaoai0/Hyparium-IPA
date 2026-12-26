@@ -6,6 +6,9 @@
 #include "../domain_contract.hpp"
 #include "../process_singleton.hpp"
 #include "../shared_backing.hpp"
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+#include "../../platform/sync_trial.hpp"
+#endif
 
 #include <algorithm>
 #include <bit>
@@ -952,8 +955,29 @@ bool NativeAddressSpace::cached_direct_range(
 int NativeAddressSpace::sync_direct_unless_shadow(
 	std::uintptr_t address, std::uint64_t length) const
 {
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+	if (auto *block = platform::syncTrial.current()) {
+		auto &counts = block->local();
+		if (cached_direct_range(address, length)) {
+			counts.primary.fetch_add(1, std::memory_order_relaxed);
+			return 0;
+		}
+		const auto &page = host_page_geometry();
+		const auto mask = page.size - 1;
+		if (block->paired && length != 0 &&
+		    length <= page.size - (address & mask) &&
+		    direct_sync_cache_.contains_secondary(address & ~mask, page.shift)) {
+			counts.secondary.fetch_add(1, std::memory_order_relaxed);
+			return 0;
+		}
+		counts.slow.fetch_add(1, std::memory_order_relaxed);
+	} else if (cached_direct_range(address, length)) {
+		return 0;
+	}
+#else
 	if (cached_direct_range(address, length))
 		return 0;
+#endif
 	return ReaderGuard::read<&NativeAddressSpace::sync_direct_locked>(*this,
 		address, length);
 }
@@ -980,7 +1004,12 @@ int NativeAddressSpace::sync_direct_locked(
 		slot += host_page_size();
 	if (slot == end) {
 		if (end - first == host_page_size())
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+			direct_sync_cache_.remember(first, host_page_geometry().shift,
+				platform::syncTrial.paired());
+#else
 			direct_sync_cache_.remember(first, host_page_geometry().shift);
+#endif
 		return 0;
 	}
 	auto *registry = registry_or_enomem(host_ownership_registry());

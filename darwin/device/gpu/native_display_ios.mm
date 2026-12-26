@@ -10,6 +10,12 @@
 #if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
 #include "platform/carrier_trial.hpp"
 #endif
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+#if !defined(UML_CARRIER_TRIAL) || !UML_CARRIER_TRIAL
+#error "UML_SYNC_TRIAL requires UML_CARRIER_TRIAL for foreground observers"
+#endif
+#include "platform/sync_trial.hpp"
+#endif
 #if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
 #include "transport_trial.hpp"
 #endif
@@ -354,8 +360,12 @@ void NativeDisplayState::attachView(void* nativeView)
 #endif
 #if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
             const auto cancel = ^(NSNotification*) {
-                if (auto locked = weak.lock(); locked && locked->running.load())
+                if (auto locked = weak.lock(); locked && locked->running.load()) {
                     endCarrierTrial("inactive");
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+                    platform::syncTrial.stop("inactive");
+#endif
+                }
             };
             state->carrierDeactivateObserver = [center addObserverForName:UISceneWillDeactivateNotification
                 object:nil queue:NSOperationQueue.mainQueue usingBlock:cancel];
@@ -371,6 +381,12 @@ void NativeDisplayState::attachView(void* nativeView)
 #else
                     constexpr bool carrier = false;
 #endif
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+                    const bool paired = [note.object isEqual:@"syncPair"];
+                    const bool syncMode = paired || [note.object isEqual:@"syncBase"];
+#else
+                    constexpr bool syncMode = false;
+#endif
 #if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
                     const bool transport = [note.object isEqual:@"transport"];
 #else
@@ -378,9 +394,13 @@ void NativeDisplayState::attachView(void* nativeView)
 #endif
                     const bool fence = [note.object isEqual:@"fence"];
                     const bool refresh = [note.object isEqual:@"refresh"];
-                    if (!carrier && !transport && !fence && !refresh && ![note.object isEqual:@"adaptive"] &&
-                        ![note.object isEqual:@"spacing"] && ![note.object isEqual:@"direct"])
+                    if (!syncMode && !carrier && !transport && !fence && !refresh &&
+                        ![note.object isEqual:@"adaptive"] && ![note.object isEqual:@"spacing"] &&
+                        ![note.object isEqual:@"direct"])
                         return;
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+                    platform::syncTrial.stop([note.object isEqual:@"direct"] ? "direct" : "switch");
+#endif
 #if defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
                     if (!carrier)
                         endCarrierTrial(transport ? "transport" : "direct");
@@ -409,6 +429,25 @@ void NativeDisplayState::attachView(void* nativeView)
                     if (fence || refresh) {
                         transitionTrace().setMinimumDuration(false, locked->grantedRate);
                         std::fprintf(stderr, "Transition minimum=%s grant=60\n", fence ? "fence" : "refresh");
+                        return;
+                    }
+#endif
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+                    if (syncMode) {
+                        transitionTrace().setMinimumDuration(false, locked->grantedRate);
+                        UIWindowScene* scene = locked->viewScene();
+                        const bool active = scene && scene.activationState == UISceneActivationStateForegroundActive &&
+                            UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+                        const unsigned serial = active ? platform::syncTrial.start(paired, locked->running) : 0;
+                        if (!serial) {
+                            std::fprintf(stderr, "Sync unavailable\n");
+                            return;
+                        }
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 180 * NSEC_PER_SEC),
+                            dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                                platform::syncTrial.stop("timeout", serial);
+                            });
+                        std::fprintf(stderr, "Transition minimum=%s grant=60\n", paired ? "syncPair" : "syncBase");
                         return;
                     }
 #endif
@@ -491,8 +530,12 @@ void NativeDisplayState::attachView(void* nativeView)
                     usingBlock:^(NSNotification* notification) {
                         if (auto locked = weak.lock()) {
 #if defined(UML_TRANSITION_TRACE) && defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
-                            if (locked->carrierDeactivateObserver && locked->running.load())
+                            if (locked->carrierDeactivateObserver && locked->running.load()) {
                                 endCarrierTrial("disconnect");
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+                                platform::syncTrial.stop("disconnect");
+#endif
+                            }
 #endif
                             locked->sceneDisconnected(notification.object);
                         }
@@ -984,8 +1027,12 @@ void NativeDisplayState::shutdown() noexcept
     if (!running.exchange(false, std::memory_order_acq_rel))
         return;
 #if defined(UML_TRANSITION_TRACE) && defined(UML_CARRIER_TRIAL) && UML_CARRIER_TRIAL
-    if (grantedRate == 60 && std::getenv("VMTEST_LOCAL_PROBE28"))
+    if (grantedRate == 60 && std::getenv("VMTEST_LOCAL_PROBE28")) {
         endCarrierTrial("shutdown");
+#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
+        platform::syncTrial.stop("shutdown");
+#endif
+    }
 #endif
 #if defined(UML_TRANSITION_TRACE) && defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
     if (grantedRate == 60 && std::getenv("VMTEST_LOCAL_PROBE28"))
