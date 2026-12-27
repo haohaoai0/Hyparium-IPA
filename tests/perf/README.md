@@ -181,3 +181,9 @@ foreground windows. Observe direct delivery with preallocation disabled first.
 Count completed descriptor chains and vector capacity changes separately.
 Deferred fence lifetime includes time between polls. It can overlap other work
 and must not be added to synchronous command time or interpreted as GPU time.
+
+`GpuChainReserve.inc` isolates initial vector capacity on the GPU control
+queue. Both arms count growth under the same window token. Include the
+initial reserve in allocation counts and timing. Keep descriptor validation,
+chain limits, cursor queues, fence polling and rendering unchanged. Require
+both orders to improve frame delivery before using a capacity hint by default.
