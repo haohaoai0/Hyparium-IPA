@@ -187,3 +187,10 @@ queue. Both arms count growth under the same window token. Include the
 initial reserve in allocation counts and timing. Keep descriptor validation,
 chain limits, cursor queues, fence polling and rendering unchanged. Require
 both orders to improve frame delivery before using a capacity hint by default.
+
+`MetalPhaseTrial.hpp.inc` observes a display-link target only during sustained
+capture. Measure actual presentation relative to the target. Keep missing
+presentation times out of the denominator and retain both signed and absolute
+errors. Compare the same eligibility rules in both arms. A targeted window
+with zero timed presentations is observational. Inspect short gestures,
+large misses and warm launches separately before changing direct delivery.
