@@ -228,7 +228,7 @@ an explicit tolerance. Report sensitivity to the tolerance and exclude centers
 without both neighbors from the paired denominator. Keep matches separate
 from direct timestamp joins. Intervals alone do not identify display slots.
 
-`PresentationFloor.hpp.inc` tests a single minimum duration during sustained
+`PresentationFloor.hpp` tests a single minimum duration during sustained
 direct presentation at a guest rate of 60 Hz. Both selectors use the same
 predictor, with a two-frame cooldown. The display floor is requested only
 in the treatment. Each stop receipt includes the corresponding generations

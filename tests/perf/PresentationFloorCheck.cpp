@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "PresentationFloor.hpp.inc"
+#include "PresentationFloor.hpp"
 
 #include <cassert>
 #include <iostream>
