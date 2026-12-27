@@ -221,3 +221,9 @@ and report unmatched frames. A match identifies temporal alignment only.
 Count consecutive generations whose arrivals are less than 20 ms apart
 separately from all adjacent presentations. Use a fresh capture for every
 window and reject stale callbacks.
+
+`presentation_pairs.py` measures the frequency of an observed long interval
+with a short neighbor on either side. Pass the measured callback period and
+an explicit tolerance. Report sensitivity to the tolerance and exclude centers
+without both neighbors from the paired denominator. Keep matches separate
+from direct timestamp joins. Intervals alone do not identify display slots.
