@@ -227,3 +227,19 @@ with a short neighbor on either side. Pass the measured callback period and
 an explicit tolerance. Report sensitivity to the tolerance and exclude centers
 without both neighbors from the paired denominator. Keep matches separate
 from direct timestamp joins. Intervals alone do not identify display slots.
+
+`PresentationFloor.hpp.inc` tests a single minimum duration during sustained
+direct presentation at a guest rate of 60 Hz. Both selectors use the same
+predictor, with a two-frame cooldown. The display floor is requested only
+in the treatment. Each stop receipt includes the corresponding generations
+as a bit map, four frames per hexadecimal digit, earliest generation in the
+low bit. Keep these separate from the legacy duration flag in the trace.
+
+Build `PresentationFloorCheck.cpp` as a standalone C++20 replay with assertions
+enabled. Run without arguments for ticket and lifecycle checks. With
+`--replay`, feed submission and presentation callback events in chronological
+order for one capture. Each line has the event letter, generation, arrival
+and submission timestamps for S or presented timestamp and zero for P, in
+nanoseconds. It prints selected generations. Callback timing approximates
+when the predictor received the presentation. Report counts per capture,
+including missing timestamps and later intervals, at fixed vCPU count.
