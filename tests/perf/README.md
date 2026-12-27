@@ -212,3 +212,12 @@ to next GPU queue read. These observations can straddle different events.
 An observer finishing after close may be omitted. Neither series identifies
 individual fences. Require evidence of delayed dispatch and graphics overlap
 before reducing the threshold in any window.
+
+`MetalSlots.hpp.inc` keeps direct presentation in both observation windows.
+Sample the command buffer commit separately from submission. Confirm a
+display-link target against the next callback timestamp, then compare actual
+presentation times against observed slots. Break the segment on clock gaps
+and report unmatched frames. A match identifies temporal alignment only.
+Count consecutive generations whose arrivals are less than 20 ms apart
+separately from all adjacent presentations. Use a fresh capture for every
+window and reject stale callbacks.
