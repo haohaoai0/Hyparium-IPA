@@ -175,3 +175,9 @@ Both arms sample interrupts before entering the execution gate and leave
 the gate's retirement checks intact. Only the second arm defers the outer
 retirement check to admission. Compare entry counts, failures, CPU cost
 and presentation times. Never combine it with the direct mapping trial.
+
+`GpuChainTrial.hpp.inc` collects aggregate control-queue costs inside explicit
+foreground windows. Observe direct delivery with preallocation disabled first.
+Count completed descriptor chains and vector capacity changes separately.
+Deferred fence lifetime includes time between polls. It can overlap other work
+and must not be added to synchronous command time or interpreted as GPU time.
