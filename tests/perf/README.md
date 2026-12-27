@@ -202,3 +202,13 @@ launch window, primary counts successful batches, secondary counts eligible
 batches and slow counts planned page nodes in eligible batches. Include
 successful no-op batches. These are system-wide counts. Pair launches by
 position and compare first-frame intervals before attributing a change.
+
+`IrqWindow.inc` and `IrqConsole.inc` pair a foreground observation with an
+isolated experimental guest. Serialize management requests off the UI thread.
+The guest owns expiry and restores its original takeover budget independently.
+Keep direct presentation active. Accept only a matching start and numbered
+stop receipt. Count notification to next dispatch separately from notification
+to next GPU queue read. These observations can straddle different events.
+An observer finishing after close may be omitted. Neither series identifies
+individual fences. Require evidence of delayed dispatch and graphics overlap
+before reducing the threshold in any window.
