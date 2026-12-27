@@ -194,3 +194,11 @@ presentation times out of the denominator and retain both signed and absolute
 errors. Compare the same eligibility rules in both arms. A targeted window
 with zero timed presentations is observational. Inspect short gestures,
 large misses and warm launches separately before changing direct delivery.
+
+`BatchEligibility.inc` recognizes page-aligned, ordered, disjoint ranges.
+Only a multi-page plan satisfying all three conditions may omit the temporary
+index. Preserve insertion order, fault behavior and sparse scans. In a warm
+launch window, primary counts successful batches, secondary counts eligible
+batches and slow counts planned page nodes in eligible batches. Include
+successful no-op batches. These are system-wide counts. Pair launches by
+position and compare first-frame intervals before attributing a change.
