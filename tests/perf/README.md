@@ -169,3 +169,9 @@ foreground sample with process events and CPU totals by thread category.
 [`thread_load.py`](thread_load.py) rejects incomplete or changing groups for
 the affected deltas. Equal counts can hide replacement of a worker. Group
 times overlap process counters. Use endpoint states as snapshots only.
+
+[`GateEntryTrial.inc`](GateEntryTrial.inc) is an isolated admission experiment.
+Both arms sample interrupts before entering the execution gate and leave
+the gate's retirement checks intact. Only the second arm defers the outer
+retirement check to admission. Compare entry counts, failures, CPU cost
+and presentation times. Never combine it with the direct mapping trial.
