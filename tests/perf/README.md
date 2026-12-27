@@ -163,3 +163,9 @@ Use the clock span to check alignment and keep unavailable counters unknown.
 [`host_load.py`](host_load.py) checks the sample boundaries and thermal
 history before the next workload. Resume after serious heat only at nominal,
 respect the guest cap's hold after critical heat, and report pauses separately.
+
+[`ThreadLoadCommand.swift.inc`](ThreadLoadCommand.swift.inc) extends the
+foreground sample with process events and CPU totals by thread category.
+[`thread_load.py`](thread_load.py) rejects incomplete or changing groups for
+the affected deltas. Equal counts can hide replacement of a worker. Group
+times overlap process counters. Use endpoint states as snapshots only.
