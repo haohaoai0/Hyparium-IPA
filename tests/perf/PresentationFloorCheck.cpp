@@ -10,9 +10,10 @@ int main(int argc, char** argv) {
     using uml::gpu::PresentationFloor;
     for (bool target : {false, true}) {
         for (bool pending : {false, true}) {
-            for (bool absolute : {false, true}) {
+            for (int mode : {0, 1, 2}) {
+                const bool absolute = mode != 0;
                 PresentationFloor trial;
-                const auto serial = trial.start(target, absolute);
+                const auto serial = mode == 2 ? trial.startCompensated(target) : trial.start(target, absolute);
                 assert(serial && !trial.start(!target));
                 constexpr auto step = 16'670'000ULL;
                 constexpr auto origin = 60'000'000'000ULL;
@@ -36,7 +37,8 @@ int main(int argc, char** argv) {
                 if (choice.deadline) {
                     const auto anchor = pending ? origin + 128 * step + 14'000'000 + 20'841'500 :
                         origin + 129 * step + 15'500'000;
-                    assert(choice.deadline <= anchor + 16'450'001 && choice.deadline >= anchor + 16'449'999);
+                    const auto expected = anchor + (mode == 2 ? 8'113'418 : 16'450'000);
+                    assert(choice.deadline <= expected + 1 && choice.deadline >= expected - 1);
                     assert(choice.deadline > choice.submitted && choice.deadline < choice.submitted + 21'000'000);
                 }
                 for (auto t : {send(131), send(132)}) assert(!t.floor && !t.deadline);

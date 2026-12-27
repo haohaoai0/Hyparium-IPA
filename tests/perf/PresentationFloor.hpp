@@ -35,6 +35,7 @@ class PresentationFloor final {
     Word serial_ {}, active_ {}, cookie_ {}, capture_ {}, last_ {}, frame_ {};
     Word start_ {}, run_ {}, cool_ {};
     bool target_ {}, absolute_ {};
+    Word advance_ {};
 
 public:
     struct Ticket {
@@ -57,8 +58,16 @@ public:
         count_ = {};
         target_ = target;
         absolute_ = absolute;
+        advance_ = 0;
         active_ = ++serial_;
         return active_;
+    }
+
+    Word startCompensated(bool target) noexcept {
+        const auto serial = start(target, true);
+        // Use the measured link period for this experiment only.
+        if (serial) advance_ = 8'336'582;
+        return serial;
     }
 
     Ticket prepare(Word capture, Word frame, Word arrival, Word submit, bool allowed) noexcept {
@@ -107,7 +116,7 @@ public:
                         // the previous callback is outstanding. Do not build
                         // a sequence of future targets from this estimate.
                         const auto anchor = known ? prior : older + 20'841'500;
-                        deadline = anchor + 16'450'000;
+                        deadline = anchor + 16'450'000 - advance_;
                         hit = true;
                         cool_ = 2;
                     } else {
@@ -146,9 +155,10 @@ public:
             if (c.bits[i]) length = i + 1;
         }
         bits[length] = 0;
+        const char* name = advance_ ? "pulseLead" : (absolute_ ? "pulseTime" : "pulseFloor");
         std::fprintf(stderr, "Transition hits=%s serial=%llu seen=%llu dense=%llu known=%llu "
             "pending=%llu requests=%llu first=%llu overflow=%llu bits=%s reason=%s\n",
-            target_ ? (absolute_ ? "pulseTime" : "pulseFloor") : "pulseBase", serial_, c.seen, c.dense, c.known,
+            target_ ? name : "pulseBase", serial_, c.seen, c.dense, c.known,
             c.pending, c.requests, c.first, c.overflow, bits, reason);
         return true;
     }

@@ -250,3 +250,8 @@ estimate the previous timestamp from the earlier generation plus 20.8415 ms.
 Reject incompatible media and host clocks. Neither measured nor estimated
 anchors advance a chain of scheduled frames. Compare against a fresh direct
 control, including subsequent intervals and arrival-to-presentation latency.
+
+The compensated variant advances that one request by one measured callback
+period. This is a device-specific test constant. Validate the actual pair of
+presentation intervals, the following interval and the arrival latency.
+A lower rate of one pair shape alone is insufficient evidence of smoothing.
