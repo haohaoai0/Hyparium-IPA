@@ -10,34 +10,44 @@ int main(int argc, char** argv) {
     using uml::gpu::PresentationFloor;
     for (bool target : {false, true}) {
         for (bool pending : {false, true}) {
-            PresentationFloor trial;
-            const auto serial = trial.start(target);
-            assert(serial && !trial.start(!target));
-            constexpr auto step = 16'670'000ULL;
-            constexpr auto origin = 60'000'000'000ULL;
-            auto send = [&](unsigned i, bool allowed = true) {
-                const auto arrival = origin + step * i;
-                return trial.prepare(1, i, arrival, arrival + 100'000, allowed);
-            };
-            auto stale = send(1);
-            for (unsigned i = 2; i < 130; ++i) {
-                auto ticket = send(i);
-                assert(ticket.cookie && !ticket.floor);
-                if (i != 129 || !pending) {
-                    auto age = pending ? 14'000'000 : (i == 129 ? 15'500'000 : 11'330'000);
-                    trial.complete(ticket, (origin + i * step + age) * 1e-9);
+            for (bool absolute : {false, true}) {
+                PresentationFloor trial;
+                const auto serial = trial.start(target, absolute);
+                assert(serial && !trial.start(!target));
+                constexpr auto step = 16'670'000ULL;
+                constexpr auto origin = 60'000'000'000ULL;
+                auto send = [&](unsigned i, bool allowed = true) {
+                    const auto arrival = origin + step * i;
+                    return trial.prepare(1, i, arrival, arrival + 100'000, allowed);
+                };
+                auto stale = send(1);
+                for (unsigned i = 2; i < 130; ++i) {
+                    auto ticket = send(i);
+                    assert(ticket.cookie && !ticket.floor);
+                    if (i != 129 || !pending) {
+                        auto age = pending ? 14'000'000 : (i == 129 ? 15'500'000 : 11'330'000);
+                        trial.complete(ticket, (origin + i * step + age) * 1e-9);
+                    }
                 }
+                trial.complete(stale, 60.04);
+                auto choice = send(130);
+                assert(choice.floor == (target && !absolute));
+                assert(bool(choice.deadline) == (target && absolute));
+                if (choice.deadline) {
+                    const auto anchor = pending ? origin + 128 * step + 14'000'000 + 20'841'500 :
+                        origin + 129 * step + 15'500'000;
+                    assert(choice.deadline <= anchor + 16'450'001 && choice.deadline >= anchor + 16'449'999);
+                    assert(choice.deadline > choice.submitted && choice.deadline < choice.submitted + 21'000'000);
+                }
+                for (auto t : {send(131), send(132)}) assert(!t.floor && !t.deadline);
+                assert(!send(133, false).cookie);
+                assert(!send(134).floor);
+                assert(!trial.stop("timeout", serial + 1));
+                assert(trial.stop("direct", serial));
+                assert(!send(135).cookie);
+                assert(trial.start(target) && !trial.stop("timeout", serial));
+                assert(!send(136).floor && trial.stop("inactive"));
             }
-            trial.complete(stale, 60.04);
-            assert(send(130).floor == target);
-            assert(!send(131).floor && !send(132).floor);
-            assert(!send(133, false).cookie);
-            assert(!send(134).floor);
-            assert(!trial.stop("timeout", serial + 1));
-            assert(trial.stop("direct", serial));
-            assert(!send(135).cookie);
-            assert(trial.start(target) && !trial.stop("timeout", serial));
-            assert(!send(136).floor && trial.stop("inactive"));
         }
     }
     if (argc == 1) return 0;

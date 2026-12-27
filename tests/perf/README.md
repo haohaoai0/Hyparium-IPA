@@ -243,3 +243,10 @@ and submission timestamps for S or presented timestamp and zero for P, in
 nanoseconds. It prints selected generations. Callback timing approximates
 when the predictor received the presentation. Report counts per capture,
 including missing timestamps and later intervals, at fixed vCPU count.
+
+The absolute-time variant retains the same detector. Request a single target
+16.45 ms after the previous presentation. When that callback is outstanding,
+estimate the previous timestamp from the earlier generation plus 20.8415 ms.
+Reject incompatible media and host clocks. Neither measured nor estimated
+anchors advance a chain of scheduled frames. Compare against a fresh direct
+control, including subsequent intervals and arrival-to-presentation latency.

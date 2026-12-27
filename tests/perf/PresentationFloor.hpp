@@ -34,12 +34,13 @@ class PresentationFloor final {
     std::array<Word, 96> history_ {};
     Word serial_ {}, active_ {}, cookie_ {}, capture_ {}, last_ {}, frame_ {};
     Word start_ {}, run_ {}, cool_ {};
-    bool target_ {};
+    bool target_ {}, absolute_ {};
 
 public:
     struct Ticket {
         Word cookie {}, frame {}, submitted {};
         bool floor {};
+        Word deadline {};
     };
 
     bool active() const noexcept { return active_ != 0; }
@@ -50,11 +51,12 @@ public:
         capture_ = 0;
     }
 
-    Word start(bool target) noexcept {
+    Word start(bool target, bool absolute = false) noexcept {
         if (active()) return 0;
         suspend();
         count_ = {};
         target_ = target;
+        absolute_ = absolute;
         active_ = ++serial_;
         return active_;
     }
@@ -82,6 +84,7 @@ public:
         last_ = arrival;
         frame_ = frame;
         bool hit = false;
+        Word deadline = 0;
         if (dense) ++count_.dense;
         if (cool_) {
             --cool_;
@@ -100,6 +103,11 @@ public:
                         count_.bits[relative / 4] |= 1U << (relative % 4);
                         count_.known += known;
                         count_.pending += pending;
+                        // The earlier generation is an estimate only while
+                        // the previous callback is outstanding. Do not build
+                        // a sequence of future targets from this estimate.
+                        const auto anchor = known ? prior : older + 20'841'500;
+                        deadline = anchor + 16'450'000;
                         hit = true;
                         cool_ = 2;
                     } else {
@@ -114,7 +122,8 @@ public:
         row.cookie = cookie_;
         row.stamp.store(cookie_, std::memory_order_relaxed);
         count_.requests += hit && target_;
-        return {cookie_, frame, submit, hit && target_};
+        return {cookie_, frame, submit, hit && target_ && !absolute_,
+            hit && target_ && absolute_ ? deadline : 0};
     }
 
     void complete(Ticket ticket, double seconds) noexcept {
@@ -139,7 +148,7 @@ public:
         bits[length] = 0;
         std::fprintf(stderr, "Transition hits=%s serial=%llu seen=%llu dense=%llu known=%llu "
             "pending=%llu requests=%llu first=%llu overflow=%llu bits=%s reason=%s\n",
-            target_ ? "pulseFloor" : "pulseBase", serial_, c.seen, c.dense, c.known,
+            target_ ? (absolute_ ? "pulseTime" : "pulseFloor") : "pulseBase", serial_, c.seen, c.dense, c.known,
             c.pending, c.requests, c.first, c.overflow, bits, reason);
         return true;
     }
