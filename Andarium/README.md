@@ -208,7 +208,9 @@ told crease geometry.
 
 ## Build
 
-The app target prefers Xiaomi HyperOS. Supply the prepared system directory
+The app target prefers Xiaomi HyperOS. The pinned image reports
+`Hyparium Virtual Device` for the ODM model and market name and keeps the
+`piano` device name. Supply the prepared system directory
 matching [HyperOS.json](Config/HyperOS.json) at `.build/hyperos-system` in the
 repository root. The directory itself may be a symlink to a mounted volume.
 Its files must be regular files. A stock phone ROM cannot be used directly.
