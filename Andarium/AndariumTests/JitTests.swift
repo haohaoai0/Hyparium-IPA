@@ -1244,7 +1244,7 @@ struct StikDebugHostedLinkTests {
     @Test func aProcessWhosePathsAreNotReadIsAnInstalledApplication() {
         for paths: (executable: String?, mainBundle: String?) in [
             (nil, installedPaths.mainBundle), (installedPaths.executable, nil), (nil, nil),
-            ("relative/Andarium", installedPaths.mainBundle),
+            ("relative/Hyparium", installedPaths.mainBundle),
         ] {
             let stik = StikDebugStandIn()
             stik.installed = false
@@ -2158,7 +2158,7 @@ struct StikDebugCallModelTests {
     }
 
     /// The call that the system has not answered when the tap's switch comes
-    /// is still heard: a "no" while Andarium is away ends in the timeout.
+    /// is still heard: a "no" while Hyparium is away ends in the timeout.
     @Test func aCallInFlightSurvivesTheSwitchAndItsRefusalIsHeard() async {
         let r = rig()
         r.stik.hangs = true

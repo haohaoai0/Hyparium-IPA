@@ -265,12 +265,16 @@ std::size_t jit_v2_total_bytes(const JitCacheGeometry &geometry) noexcept
 	/* The context the units reach through the frame is one allocation (the
 	 * builder the compiles lower into among its members), and the table of
 	 * the cold stubs' records another, which holds at most site_capacity of
-	 * them and is grown up to that. */
+	 * them and is grown up to that, and the index that finds a straddle
+	 * member's record a third. */
+	const auto sites =
+		::uml::cpu::arm64::jit::v2::site_capacity(geometry.arena_bytes);
 	checked_add(total, sizeof(::uml::cpu::arm64::jit::v2::RuntimeContext));
-	checked_add_product(total,
-		::uml::cpu::arm64::jit::v2::site_capacity(geometry.arena_bytes),
+	checked_add_product(total, sites,
 		sizeof(::uml::cpu::arm64::jit::v2::MemSite));
-	checked_add(total, 9U * allocation_allowance);
+	checked_add(total,
+		::uml::cpu::arm64::jit::v2::SiteTable::index_bytes(sites));
+	checked_add(total, 10U * allocation_allowance);
 	/* The executor's compile arena is smaller than the legacy executor's by
 	 * what the context has grown (jit_v2_compile_arena_bytes): total_bytes()
 	 * charged it whole. */
@@ -292,7 +296,7 @@ std::size_t jit_v2_compile_arena_bytes() noexcept
 
 std::size_t jit_v2_previous_total_bytes(const JitCacheGeometry &geometry) noexcept
 {
-	/* Reconstruct the ceiling with the old 48-byte unit. Resizing the
+	/* Reconstruct the ceiling with the old 56-byte unit. Resizing the
 	 * reference arena with smaller records would move the ceiling itself
 	 * as the mappings round up. Only the active tier spends the saving. */
 	const auto tables = jit_v2_tables(geometry.arena_bytes);

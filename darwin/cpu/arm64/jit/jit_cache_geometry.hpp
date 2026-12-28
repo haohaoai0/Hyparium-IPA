@@ -187,7 +187,7 @@ struct JitV2Tables final {
 [[nodiscard]] std::size_t jit_v2_total_bytes(
 	const JitCacheGeometry &geometry) noexcept;
 
-/* The same geometry charged with the previous 48-byte unit records. */
+/* The same geometry charged with the previous 56-byte unit records. */
 [[nodiscard]] std::size_t jit_v2_previous_total_bytes(
 	const JitCacheGeometry &geometry) noexcept;
 

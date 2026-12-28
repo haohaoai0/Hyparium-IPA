@@ -23,14 +23,28 @@ namespace uml::cpu::arm64::jit::v2 {
  * site stays as it was.
  *
  * A unit is a link target while it is active in a link context's epoch. A
- * context's units are listed so that a pass over the code a change touched
- * visits only that context's, and an edge belongs to its source's list, so a
- * full wipe of a context restores every patch it holds. A unit retired by a
- * change is dead: its incoming edges' words are restored, its outgoing edges
+ * context's active units are listed, so that a wipe visits only that
+ * context's, and an edge belongs to its source's list, so a full wipe of a
+ * context restores every patch it holds. The active units are also indexed
+ * by the guest page their code begins on, so that a change to a few pages
+ * visits the units on and before those pages and not every unit of the
+ * context: a unit is in exactly one bucket of the index while it is on an
+ * active list, and in none otherwise. A unit retired by a change is dead: its incoming edges' words are restored, its outgoing edges
  * are dropped without a write (its code is never run again, and is not
  * reused before the table is reset with the arena), and nothing but a reset
  * makes it live again.
  */
+
+/* The guest page the index keys units by. A unit of at most
+ * `unit_page_bytes` bytes of guest code lies on its first page and at most
+ * the next one; one with no extent, or a longer one, is listed apart and
+ * visited by every change. */
+inline constexpr unsigned unit_page_shift = 12;
+inline constexpr std::uint64_t unit_page_bytes = std::uint64_t{1}
+						 << unit_page_shift;
+/* The most pages of a change that are looked up in the index; a change that
+ * names more walks the context's active units instead. */
+inline constexpr std::size_t unit_index_change_pages = 64;
 
 /* A unit's number in the table, counted from one; zero is no unit. */
 using UnitId = std::uint32_t;
@@ -200,21 +214,30 @@ private:
 	/* The rows' walks of the lists (arm64_jit_v2_table_inspectors.hpp). */
 	friend struct PatchTableInspector;
 
+	/* Configured tables fit in 24-bit unit ids. Clamp standalone
+	 * allocations too so the packed links can never truncate an id. */
+	static constexpr unsigned link_bits = 24;
+	static constexpr std::size_t unit_limit = (std::size_t{1} << link_bits) - 1U;
+	static_assert(patch_context_count <= 64);
+
 	struct Unit final {
 		std::uint64_t key;
 		std::uint64_t epoch;
 		std::uint32_t entry;
 		std::uint32_t in_head;
 		std::uint32_t out_head;
-		std::uint32_t next_active;
-		std::uint32_t code_bytes;
-		std::uint16_t span_bytes;
-		std::uint8_t context;
-		/* Share the last byte so alignment adds no tail padding. */
+		std::uint32_t next_active : link_bits;
+		std::uint32_t context : 6;
 		bool dead : 1;
 		bool dispatch_only : 1;
+		std::uint32_t prev_active;
+		std::uint32_t code_bytes;
+		/* The two page-index links and the guest span share one word. */
+		std::uint64_t page_next : link_bits;
+		std::uint64_t page_prev : link_bits;
+		std::uint64_t span_bytes : 16;
 	};
-	static_assert(sizeof(Unit) == 40);
+	static_assert(sizeof(Unit) == 48);
 
 	struct Edge final {
 		std::uint32_t site;
@@ -246,6 +269,23 @@ private:
 	[[nodiscard]] static bool covers(const Unit &unit,
 					 std::span<const CodeRange> ranges)
 		noexcept;
+	/* The buckets a table of `units` units has, a quarter as many: not
+	 * rounded to a power of two, so that the bytes a geometry charges grow
+	 * with the units and leave no step of the arena unused. One more entry
+	 * after them heads the list of the units every change visits. */
+	[[nodiscard]] static std::size_t bucket_count_for(
+		std::size_t units) noexcept;
+	[[nodiscard]] std::size_t bucket_of(unsigned context,
+					    std::uint64_t page) const noexcept;
+	/* The head of the list of the index a unit belongs on. */
+	[[nodiscard]] UnitId &index_head(const Unit &unit) noexcept;
+	/* Puts a unit on, and takes it off, its context's active list and the
+	 * index. */
+	void list_unit(UnitId unit) noexcept;
+	void unlist_unit(UnitId unit) noexcept;
+	/* Whether the change's pages are few enough to be looked up. */
+	[[nodiscard]] bool indexable(std::span<const CodeRange> ranges) const
+		noexcept;
 	[[nodiscard]] void *address(std::uint32_t offset) const noexcept
 	{
 		return const_cast<std::byte *>(base_) + offset;
@@ -259,8 +299,10 @@ private:
 	std::size_t edge_live_{};
 	std::uint32_t free_edges_{};
 	std::uint64_t epochs_{};
+	std::size_t bucket_count_{};
 	std::unique_ptr<Unit[]> units_;
 	std::unique_ptr<Edge[]> edges_;
+	std::unique_ptr<UnitId[]> buckets_;
 	std::array<Context, patch_context_count> contexts_{};
 };
 

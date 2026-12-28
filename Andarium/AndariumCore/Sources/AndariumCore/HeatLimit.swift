@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// Settings' "When hot" under Performance: whether Andarium tells Android how
+/// Settings' "When hot" under Performance: whether Hyparium tells Android how
 /// hot the device is, so that Android limits the frame rate while it is hot
 /// (`ThermalSession`). On, "Limit frame rate", is the default; off, "Full
 /// frame rate", tells Android nothing hot at any state of iOS's. The choice

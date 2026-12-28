@@ -17,6 +17,21 @@
 namespace uml::cpu::arm64::jit::v2 {
 
 struct PatchTableInspector final {
+	[[nodiscard]] static constexpr bool packed_fields_fit() noexcept
+	{
+		PatchTable::Unit unit{};
+		unit.next_active = PatchTable::unit_limit;
+		unit.context = patch_context_count - 1;
+		unit.dead = true;
+		unit.dispatch_only = true;
+		unit.page_next = PatchTable::unit_limit - 1;
+		unit.page_prev = PatchTable::unit_limit;
+		unit.span_bytes = 0xffff;
+		return unit.next_active == 0xffffff && unit.context == 63 &&
+		       unit.dead && unit.dispatch_only && unit.page_next == 0xfffffe &&
+		       unit.page_prev == 0xffffff && unit.span_bytes == 0xffff;
+	}
+
 	/* The units on a context's list. A walk is bounded by the table's
 	 * capacity, so that a list that leads back to itself fails a row instead
 	 * of hanging it. */
@@ -41,6 +56,65 @@ struct PatchTableInspector final {
 		     id = table.edges_[id - 1U].out_next)
 			++count;
 		return count;
+	}
+
+	/* The context lists and the index lists a unit is on. */
+	[[nodiscard]] static std::size_t active_places(const PatchTable &table,
+						       UnitId unit) noexcept
+	{
+		std::size_t places = 0;
+		for (const auto &context : table.contexts_) {
+			std::size_t steps = 0;
+			for (UnitId id = context.head;
+			     id != no_unit && steps <= table.unit_capacity_;
+			     id = table.unit_at(id).next_active, ++steps)
+				places += id == unit;
+		}
+		return places;
+	}
+
+	[[nodiscard]] static std::size_t index_places(const PatchTable &table,
+						      UnitId unit) noexcept
+	{
+		std::size_t places = 0;
+		for (std::size_t bucket = 0; bucket <= table.bucket_count_;
+		     ++bucket) {
+			std::size_t steps = 0;
+			for (UnitId id = table.buckets_[bucket];
+			     id != no_unit && steps <= table.unit_capacity_;
+			     id = table.unit_at(id).page_next, ++steps)
+				places += id == unit;
+		}
+		return places;
+	}
+
+	/* Whether every list's backward links match its forward ones. */
+	[[nodiscard]] static bool linked_both_ways(const PatchTable &table) noexcept
+	{
+		for (const auto &context : table.contexts_) {
+			UnitId previous = no_unit;
+			std::size_t steps = 0;
+			for (UnitId id = context.head; id != no_unit;
+			     id = table.unit_at(id).next_active) {
+				if (table.unit_at(id).prev_active != previous ||
+				    ++steps > table.unit_capacity_)
+					return false;
+				previous = id;
+			}
+		}
+		for (std::size_t bucket = 0; bucket <= table.bucket_count_;
+		     ++bucket) {
+			UnitId previous = no_unit;
+			std::size_t steps = 0;
+			for (UnitId id = table.buckets_[bucket]; id != no_unit;
+			     id = table.unit_at(id).page_next) {
+				if (table.unit_at(id).page_prev != previous ||
+				    ++steps > table.unit_capacity_)
+					return false;
+				previous = id;
+			}
+		}
+		return true;
 	}
 
 	[[nodiscard]] static std::size_t in_edges(const PatchTable &table,

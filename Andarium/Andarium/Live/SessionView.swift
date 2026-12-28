@@ -18,6 +18,9 @@ struct SessionView: View {
         content
             // The text message bar, over Android and above the keyboard.
             .overlay(alignment: .bottom) { TextMessageBarOverlay() }
+            // The cards, the keys and the bar over Android's picture take their own touches also while Android's
+            // screen reader takes the picture's (`AppModel.touchCovers`).
+            .collectsTouchCovers(in: model.touchCoverViews)
             .statusBarHidden(true)
             .alert("Shut down HyperOS?", isPresented: $showPowerActions) {
                 Button("Shut down", role: .destructive) {
@@ -77,49 +80,66 @@ struct SessionView: View {
                 // Controller events go to the Game Controller framework only, so
                 // iOS makes no focus or press event of them in these screens.
                 .background { GameControllerEventInteraction().allowsHitTesting(false) }
-                .overlay(alignment: .top) {
-                    if model.session.showStats {
-                        StatsOverlay(memoryMiB: model.guest?.memoryMiB ?? Limits.defaultMemoryRangeMiB.lowerBound, recovery: mode == .recovery)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                            .padding(.top, StatsPlacement.capsuleTop(lift: model.hudLift))
-                            .allowsHitTesting(false)
+                .overlay {
+                    SessionHud {
+                        StatsOverlay(
+                            memoryMiB: model.guest?.memoryMiB ?? Limits.defaultMemoryRangeMiB.lowerBound,
+                            recovery: mode == .recovery)
                     }
                 }
-                .overlay(alignment: .top) {
-                    SessionNoticesOverlay()
+                .overlay { UprightPasteCard() }
+                .overlay {
+                    if !model.keyBarShown {
+                        SideKeysOverlay(
+                            mode: mode, lit: true, open: $model.session.sideKeysOpen,
+                            tip: SideKeysTip(offersInstall: model.capabilities.offersApkInstall(in: mode)),
+                            actions: actions
+                        )
+                    }
                 }
                 .overlay {
-                    SideKeysOverlay(
-                        mode: mode, lit: true, open: $model.session.sideKeysOpen,
-                        tip: SideKeysTip(offersInstall: model.capabilities.offersApkInstall(in: mode)), actions: actions
-                    )
+                    // While VoiceOver runs, and for the rest of a run it has run in, the key bar
+                    // replaces the side keys. VoiceOver's order is Android's screen, then the bar.
+                    if model.keyBarShown {
+                        SideKeysBar(
+                            recovery: mode == .recovery, actions: actions,
+                            volume: mode == .recovery ? nil : model.keyBarVolumeChannel())
+                            .accessibilitySortPriority(0)
+                    }
                 }
         }
     }
 
     private var runtime: LiveRuntime? { model.driver as? LiveRuntime }
 
-    private var startPower: StartPowerPress? {
-        guard mode == .normal, LandscapePanel.active else { return nil }
-        return StartPowerPress {
-            guard !powerPending, !showPowerActions, !powerFailed, let runtime else { return nil }
-            return runtime.startPowerPress {
-                print("HyperOS power confirmation")
-                showPowerActions = true
+    private var actions: SideKeyActions {
+        var keys = Self.actions(of: model)
+        if mode == .normal, LandscapePanel.active {
+            keys.startPower = StartPowerPress {
+                guard !powerPending, !showPowerActions, !powerFailed, let runtime else { return nil }
+                model.faceIDPersonAsksAgain()
+                return runtime.startPowerPress { showPowerActions = true }
             }
         }
+        return keys
     }
 
-    private var actions: SideKeyActions {
-        SideKeyActions(
-            power: { runtime?.press(.power) },
+    /// What the keys do in a run of `model`, on the runtime that drives it at the moment of each press.
+    static func actions(of model: AppModel) -> SideKeyActions {
+        var runtime: LiveRuntime? { model.driver as? LiveRuntime }
+        return SideKeyActions(
+            power: {
+                model.faceIDPersonAsksAgain()
+                runtime?.press(.power)
+            },
             powerHold: { runtime?.hold(.power) },
             volumeUp: { runtime?.press(.volumeUp) },
             volumeDown: { runtime?.press(.volumeDown) },
             back: { runtime?.press(.back) },
             home: { runtime?.press(.home) },
             settings: { model.sessionSettingsOpen = true },
-            startPower: startPower
+            overview: { runtime?.press(.overview) },
+            androidPlays: { runtime?.androidPlays ?? false }
         )
     }
 }
