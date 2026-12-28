@@ -176,3 +176,80 @@ cmake --build .build/presets/macos-unit \
 .build/presets/macos-unit/bin/uml-gadget-ceiling-bench \
   --workload scalar-mix --repetitions 7
 ```
+
+## iOS transition diagnostics
+
+An isolated device build with `UML_TRANSITION_TRACE` defined for Objective-C++
+can record bounded presentation windows under the local foreground harness.
+Correlate submission and actual presentation by content generation. The
+change flag compares three interior scanlines, so it can miss local motion.
+The optional scheduler window records per-carrier CPU time, sampled run state
+and the host wait word. A runnable state alone does not establish CPU denial.
+Keep these measurements separate from uninstrumented scores.
+
+[`gesture_profiles.py`](gesture_profiles.py) derives two diagnostic variants
+from the pinned launcher swipe loop. Both directions use matching foreground
+guards. The spaced variant pauses before the guard at every reversal. Compare
+each pair in both orders, separately from scores. Shell timestamps locate
+commands only. Verify actual input delivery before attributing a gap to touch.
+
+[`guest_load.py`](guest_load.py) samples a fixed set of foreground, system and
+compositor roles on the guest. Compare snapshots within a single boot and
+keep missing counters unknown. A main thread's scheduling time overlaps its
+process totals. Report guest tick shares separately from host carrier use.
+
+[`guest_input.py`](guest_input.py) records each command return in a diagnostic
+swipe loop. A separate short stroke can report event timestamps when the
+dispatcher exposes a complete, ordered touchscreen sequence. Neither an event
+timestamp nor a command boundary establishes when an application handled input.
+
+[`HostLoadCommand.swift.inc`](HostLoadCommand.swift.inc) samples cumulative
+process and carrier CPU times at the boundaries of a foreground diagnostic.
+Difference readings from one boot with the same processor count. The process
+total includes the carriers. Performance-core time is residency, not frequency.
+Use the clock span to check alignment and keep unavailable counters unknown.
+[`host_load.py`](host_load.py) checks the sample boundaries and thermal
+history before the next workload. Resume after serious heat only at nominal,
+respect the guest cap's hold after critical heat, and report pauses separately.
+
+[`ThreadLoadCommand.swift.inc`](ThreadLoadCommand.swift.inc) extends the
+foreground sample with process events and CPU totals by thread category.
+[`thread_load.py`](thread_load.py) rejects incomplete or changing groups for
+the affected deltas. Equal counts can hide replacement of a worker. Group
+times overlap process counters. Use endpoint states as snapshots only.
+
+`presentation_pairs.py` measures the frequency of an observed long interval
+with a short neighbor on either side. Pass the measured callback period and
+an explicit tolerance. Report sensitivity to the tolerance and exclude centers
+without both neighbors from the paired denominator. Keep matches separate
+from direct timestamp joins. Intervals alone do not identify display slots.
+
+`turn_capture.py` builds three fixed foreground commands. Stop after the
+second left stroke to read the launcher frame history before it rolls over.
+The opposite stroke restores the original trajectory after inspection.
+For a within-sequence comparison, start recording before the first stroke
+and keep the same foreground guard at both reversals. To vary order, use
+the reverse sequence with its single left positioning stroke before the
+measurement. Skip the extra return in this case. This keeps the four
+strokes identical while changing which three are timed. A direction can
+still correspond to a particular page. Check coverage for each interval.
+Compare the same guarded sequence with and without a bounded scheduler
+trace. Keep both out of performance scores. Compare the last command with
+the layer clock and the host arrival interval, including clock uncertainty.
+A command boundary does not identify touch dispatch. Zero denotes an
+unavailable render thread. Keep raw scheduler traces private.
+
+For archived fixed trajectories, `native_input.py` reports forwarded samples
+and counts skipped ticks.
+Pair whole blocks in both orders. Include only adjacent generations within
+each active stroke. The first sampled scanline change after contact is a
+proxy, not a dispatch timestamp or a guarantee of visual response. Report
+missing changes. Never compare the native sweep score directly with the
+guest shell benchmark or associate unrelated launches with it.
+
+`CarrierWindow.swift.inc` is a bounded diagnostic for traced reversals.
+Read the thread CPU clocks before and after each interval of interest.
+Check virtual CPU count, counter continuity, clock alignment and sampling
+coverage. A guest scheduled interval may include a host scheduling gap.
+A carrier can also run unrelated work. Report overlap bounds whenever a
+sample straddles a switch. No thread names or port numbers leave the task.

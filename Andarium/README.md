@@ -199,6 +199,14 @@ the [Kernarium README](../Kernarium/README.md) describes the record and the over
 Magisk `root/` files (`verify-magisk-boot.py`) into `.build/andarium-system`,
 with the accepted [recording of its graphics
 programs](../tools/graphics-recording/README.md) when one is installed.
+The standard build uses LineageOS. Developer builds can instead verify a
+local image in `.build/hyperos-system` against `Config/HyperOS.json` with
+`--system hyperos`. Add `--output .build/andarium-system` to stage it.
+`--system auto` falls back to verified LineageOS only when the HyperOS disk
+is absent. A digest mismatch stops staging. Run the standard staging command
+again to restore the accepted release. The pinned guest uses a fixed landscape
+panel with rotated input and a separate power-off confirmation.
+
 Developer builds may stage an unsigned proof image (`--release DIR
 --unsigned-proof`, optionally `--aot-artifact DIR`), which runs only on a fresh
 or isolated guest instance (`ANDARIUM_GUEST_INSTANCE`) and is refused by
@@ -506,7 +514,7 @@ wait).
 - **No Google apps, on purpose.** First-boot screen and every Send feedback
   sheet state that Android ships without Google apps; these are the sole
   strings permitted to name Google (`scripts/localization.py`).
-- **Slow start.** After a patience threshold on the pause-aware `GuestRunClock`
+- **Slow start.** After ten minutes on the pause-aware `GuestRunClock`
   (`SlowStart`), the boot screen offers synced Stop (`RunStop`/`StopSettle`)
   and Send feedback with a masked start log attached. The log includes stage
   times and session-record diagnostics for the current boot, and can quote

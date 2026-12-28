@@ -78,7 +78,7 @@ struct StandardStreamsTests {
 
     @Test(arguments: [
         "XCTestConfigurationFilePath", "ANDARIUM_STATS", "KERNARIUM_VCPU_COUNT", "UML_GPU_FRAME_STATS",
-        "DARWIN_UML_LOG",
+        "DARWIN_UML_LOG", "DEVICECTL_CHILD_LOG", "DEVICECTL_CHILD_ANDARIUM_STATS", "VMTEST_LOG", "XCTestBundlePath",
     ])
     func aHarnessOrDiagnosticLaunchKeepsBothPipes(variable: String) throws {
         #expect(try launch([variable: "1"]) == [true, true])

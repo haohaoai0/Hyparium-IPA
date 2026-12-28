@@ -6,25 +6,15 @@
  * (v2_indirect.hpp): what other tables would have served of the probes the
  * real one missed. Compiled only with UML_JIT_MEASUREMENT.
  *
- * A shadow is fed the dispatcher's own events: every miss it trained, every
- * retirement of units and every clearing of the table. The hits need not be
- * fed. A table that maps each target to the sets the real one does (the same
- * entry, or a part of it) holds, for a target the real table still holds, that
- * target too: a target leaves the real table only when a training in its entry
- * replaces it, a retirement clears it, or the table is cleared, and each of
- * those leaves a shadow of such a table in the same way (a training that does
- * not replace the entry's target in the real table cannot be a hit's, since the
- * hit's target is the one in the entry). So the real table's hits and the
- * shadow's agree where the real one hits, and the shadow serves, of the real
- * one's misses, the ones it still holds. The replica of the real table that
- * the shadow keeps is compared with it at each miss, which is what would show
- * an event that the shadow missed.
+ * Replay trained misses, retirements and clears. Hits do not promote a
+ * way in the real table. The replica can therefore check both ways on every
+ * training. The other tables describe this training stream only: a larger
+ * direct-mapped table can itself miss on a hit of the real two-way table.
  */
 
 #if UML_JIT_MEASUREMENT
 
-#include "cpu/arm64/jit/v2/v2_abi.hpp"
-#include "cpu/arm64/jit/v2/v2_patch_table.hpp"
+#include "cpu/arm64/jit/v2/v2_indirect.hpp"
 
 #include <array>
 #include <cstddef>
@@ -35,9 +25,33 @@ namespace uml::cpu::arm64::jit::v2 {
 
 class ProbeShadow final {
 public:
+	struct Entry final {
+		std::uint64_t key{};
+		UnitId owner{};
+		bool operator==(const Entry &) const = default;
+	};
+	struct Snapshot final {
+		Entry primary;
+		Entry alternate;
+		Entry spill;
+		bool operator==(const Snapshot &) const = default;
+	};
+
+	/* A full probe can displace an entry outside the probed pair. */
+	[[nodiscard]] static Snapshot capture(const IndirectTable &table,
+					      std::uint64_t target) noexcept
+	{
+		const auto read = [&](std::size_t slot) -> Entry {
+			return {table.entries_[slot].key, table.owners_[slot]};
+		};
+		const auto primary = read(indirect_primary_slot(target));
+		return {primary, read(indirect_alternate_slot(target)),
+			primary.key ? read(indirect_alternate_slot(primary.key)) : Entry{}};
+	}
+
 	/* What each shadow held of the missed target before the training. */
 	struct Verdict final {
-		/* Two ways per set (the sets of the real table), a way chosen empty
+		/* Two ways per set (4096 sets), a way chosen empty
 		 * first and in turn after it. */
 		bool two_way{};
 		/* One way, twice the entries. */
@@ -47,31 +61,49 @@ public:
 		bool any{};
 		/* The replica of the real table did not hold what the real one did. */
 		bool desync{};
-		/* The owner of the entry the real table's training replaced. */
-		UnitId prior_owner{};
+		/* The key and owner evicted, if any, in the real table. */
+		Entry displaced{};
 	};
 
-	/* A trained miss of `target` under `tag_bits`, owned by `owner`, which found
-	 * `real_key_before` in the real table's entry; trains every shadow. A new
-	 * key allocates in the unbounded one: a failure is the caller's to catch,
-	 * where the engine's own error boundary is. */
+	/* A new key allocates in the unbounded table. The engine handles
+	 * allocation failure at its own error boundary. */
 	[[nodiscard]] Verdict miss(std::uint64_t target, std::uint64_t tag_bits,
-				   UnitId owner, std::uint64_t real_key_before)
+				   UnitId owner, const Snapshot &before)
 	{
 		const auto key = target | tag_bits;
-		const auto set = indirect_index_of(target);
+		auto &primary = replica_[indirect_primary_slot(target)];
+		auto &alternate = replica_[indirect_alternate_slot(target)];
+		auto &spill = replica_[indirect_alternate_slot(primary.key)];
 		Verdict verdict;
-		verdict.desync = replica_[set].key != real_key_before;
-		verdict.prior_owner = replica_[set].owner;
+		verdict.desync = before != Snapshot{primary, alternate,
+						    primary.key ? spill : Entry{}};
+		if (before.primary.key && before.primary.key != key &&
+		    before.alternate.key && before.alternate.key != key)
+			verdict.displaced = before.spill;
+
+		if (primary.key == key) {
+			primary.owner = owner;
+		} else if (alternate.key == key) {
+			alternate.owner = owner;
+		} else if (!primary.key) {
+			primary = {key, owner};
+		} else if (!alternate.key) {
+			alternate = {key, owner};
+		} else {
+			spill = primary;
+			primary = {key, owner};
+		}
+
+		const auto wide = wide_index(target);
+		const auto set = wide & (indirect_entry_count - 1U);
 		verdict.any = every_.find(key) != every_.end();
-		verdict.wide = wide_[wide_index(target)].key == key;
+		verdict.wide = wide_[wide].key == key;
 		auto *ways = &two_[2U * set];
 		const auto held = ways[0].key == key ? 0 : ways[1].key == key ? 1 : -1;
 		verdict.two_way = held >= 0;
 
-		replica_[set] = {key, owner};
 		every_[key] = owner;
-		wide_[wide_index(target)] = {key, owner};
+		wide_[wide] = {key, owner};
 		if (held >= 0) {
 			ways[held].owner = owner;
 		} else {
@@ -123,11 +155,6 @@ public:
 	}
 
 private:
-	struct Entry final {
-		std::uint64_t key{};
-		UnitId owner{};
-	};
-
 	[[nodiscard]] static constexpr std::size_t wide_index(
 		std::uint64_t target) noexcept
 	{

@@ -55,20 +55,41 @@ bool IndirectTable::train(std::uint64_t target, std::uint64_t tag_bits,
 	if ((target >> 48U) != 0 || (target & 3U) != 0 || tag_bits == 0 ||
 	    host_entry == nullptr || owner == no_unit)
 		return false;
-	const auto index = index_of(target);
-	entries_[index] = {.key = target | tag_bits,
-			   .entry = reinterpret_cast<std::uint64_t>(host_entry)};
-	owners_[index] = owner;
-	auto &flags = listed_[index / 8U];
-	const auto bit = static_cast<std::uint8_t>(1U << (index % 8U));
-	if ((flags & bit) == 0) {
-		if (dirty_count_ < indirect_dirty_capacity) {
-			flags |= bit;
-			dirty_[dirty_count_++] = static_cast<std::uint16_t>(index);
+	const auto mark_dirty = [this](std::size_t slot) noexcept {
+		auto &flags = listed_[slot / 8U];
+		const auto bit = static_cast<std::uint8_t>(1U << (slot % 8U));
+		if ((flags & bit) == 0) {
+			if (dirty_count_ < indirect_dirty_capacity) {
+				flags |= bit;
+				dirty_[dirty_count_++] =
+					static_cast<std::uint16_t>(slot);
+			} else {
+				overflow_ = true;
+			}
+		}
+	};
+	const auto primary = indirect_primary_slot(target);
+	const auto alternate = indirect_alternate_slot(target);
+	const auto key = target | tag_bits;
+	auto slot = primary;
+	/* Refresh in place and fill holes first. When both slots are busy,
+	 * move the primary to its own alternate, which may still be empty. */
+	if (entries_[alternate].key == key) {
+		slot = alternate;
+	} else if (entries_[primary].key != key && owners_[primary] != no_unit) {
+		if (owners_[alternate] == no_unit) {
+			slot = alternate;
 		} else {
-			overflow_ = true;
+			const auto spill = indirect_alternate_slot(entries_[primary].key);
+			entries_[spill] = entries_[primary];
+			owners_[spill] = owners_[primary];
+			mark_dirty(spill);
 		}
 	}
+	entries_[slot] = {.key = key,
+			  .entry = reinterpret_cast<std::uint64_t>(host_entry)};
+	owners_[slot] = owner;
+	mark_dirty(slot);
 	return true;
 }
 

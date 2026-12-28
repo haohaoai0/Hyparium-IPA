@@ -103,31 +103,31 @@ void change_code(unsigned long generation, std::uint64_t address,
 	darwin_uml_static_vm_invalidate_code(address);
 }
 
-/* The entry of a target as the rows' model computes it, written out here
+/* The set of a target as the rows' model computes it, written out here
  * rather than taken from the table, so that a change of the function is a
  * change of this row too. */
 [[nodiscard]] constexpr std::size_t model_index(std::uint64_t target) noexcept
 {
-	return ((target ^ (target >> 12U)) >> 2U) & 0xfffU;
+	return ((target ^ (target >> 11U)) >> 2U) & 0x7ffU;
 }
 
-/* The index folds bits 25:14 of a target into bits 13:2: two targets a
- * multiple of 16 KiB apart, which shared an entry when only bits 13:2 chose
- * it, do not, and a target 4 KiB apart never did. The oracle is the formula
- * itself, spelled out, so that a change to the constants is seen here. */
+/* The primary index folds bits 23:13 of a target into bits 12:2: two targets a
+ * multiple of 8 KiB apart do not share a set, and a target 4 KiB apart never
+ * did. The oracle is the formula itself, spelled out, so that a change to the
+ * constants is seen here. */
 void the_index_folds_the_bits_above_the_span_of_the_entry()
 {
 	for (std::uint64_t target = at(0x1000); target < at(0x10'0000);
 	     target += 0x1004) {
 		require(v2::IndirectTable::index_of(target) == model_index(target));
 		require(v2::indirect_index_of(target) == model_index(target));
-		require(model_index(target) < v2::indirect_entry_count);
-		/* One page and 16 KiB apart: distinct entries. */
+		require(model_index(target) < v2::indirect_set_count);
+		/* One page and 8 KiB apart: distinct sets. */
 		require(model_index(target) != model_index(target + 0x1000));
-		require(model_index(target) != model_index(target ^ 0x4000));
-		/* The partner that shares the entry: bit 14 and bit 2 both flipped
+		require(model_index(target) != model_index(target ^ 0x2000));
+		/* The partner that shares the set: bit 13 and bit 2 both flipped
 		 * leave the xor of the two fields as it was. */
-		require(model_index(target) == model_index(target ^ 0x4004));
+		require(model_index(target) == model_index(target ^ 0x2004));
 		/* Bits 63:48 never move the index: they are not part of any entry's
 		 * target. */
 		require(v2::IndirectTable::index_of(target | (0xffffULL << 48U)) ==
@@ -139,16 +139,38 @@ void the_index_folds_the_bits_above_the_span_of_the_entry()
 	for (int step = 0; step < 4096; ++step) {
 		state = state * 6364136223846793005ULL + 1442695040888963407ULL;
 		const auto target = (state >> 16U) & 0x0000'ffff'ffff'fffcULL;
-		require(v2::indirect_index_of(target) == model_index(target));
+		require(v2::indirect_primary_slot(target) == 2U * model_index(target));
+		const auto alternate =
+			((target >> 2U) ^ (target >> 13U) ^ (target >> 12U)) & 0x7ffU;
+		require(v2::indirect_alternate_slot(target) == 2U * alternate + 1U);
+		require(v2::indirect_alternate_slot(target | (0xffffULL << 48U)) ==
+			v2::indirect_alternate_slot(target));
 		require(v2::indirect_index_of(target | (0xffffULL << 48U)) ==
 			model_index(target));
 	}
 	for (unsigned bit = 2; bit < 48; ++bit) {
 		const auto target = std::uint64_t{1} << bit;
 		require(v2::indirect_index_of(target) == model_index(target));
-		/* The bits of the fold (25:14) and of the entry's own span (13:2)
-		 * move the index; the bits above 25 do not. */
-		require((bit <= 25U) == (v2::indirect_index_of(target) != 0));
+		/* The bits of the fold (23:13) and of the set's own span (12:2)
+		 * move the index; the bits above 23 do not. */
+		require((bit <= 23U) == (v2::indirect_index_of(target) != 0));
+	}
+}
+
+/* For every primary index, one address in each 8 KiB interval of an
+ * aligned 16 MiB region maps there. All 2048 alternates must differ. */
+void a_primary_collision_has_a_distinct_alternate_within_the_region()
+{
+	for (const auto primary : {0U, 1U, 0x345U, 0x7ffU}) {
+		std::array<bool, v2::indirect_set_count> seen{};
+		for (unsigned high = 0; high < seen.size(); ++high) {
+			const auto target = (high << 13U) | ((primary ^ high) << 2U);
+			require(v2::indirect_primary_slot(target) == 2U * primary);
+			const auto slot = v2::indirect_alternate_slot(target);
+			require(slot < v2::indirect_entry_count && (slot & 1U));
+			require(!seen[slot / 2U]);
+			seen[slot / 2U] = true;
+		}
 	}
 }
 
@@ -184,8 +206,7 @@ struct Pair final {
 /* Both targets are trained by their first run and entered from the table by
  * the second, whichever order they are run in. The legacy backend's results
  * are the reference. */
-void run_pair_twice(Pair pair, unsigned first_add, unsigned second_add,
-		    bool both_stay_trained)
+void run_pair_twice(Pair pair, unsigned first_add, unsigned second_add)
 {
 	Image image;
 	image.put(0, {branch_register(1)});
@@ -211,16 +232,9 @@ void run_pair_twice(Pair pair, unsigned first_add, unsigned second_add,
 		script[1].counts.indirect_trains == 1);
 	for (int run_index = 2; run_index < 4; ++run_index) {
 		const auto &again = script[run_index];
-		if (both_stay_trained) {
-			require(again.counts.indirect_misses == 0 &&
-				again.counts.indirect_trains == 0);
-			require(again.dispatches == 1);
-		} else {
-			/* The partner's training displaced the entry: a miss, which
-			 * the dispatcher answers with the right unit. */
-			require(again.counts.indirect_misses == 1 &&
-				again.counts.indirect_trains == 1);
-		}
+		require(again.counts.indirect_misses == 0 &&
+			again.counts.indirect_trains == 0);
+		require(again.dispatches == 1);
 	}
 }
 
@@ -229,21 +243,63 @@ void run_pair_twice(Pair pair, unsigned first_add, unsigned second_add,
 void two_targets_a_page_and_sixteen_kib_apart_stay_trained()
 {
 	const auto first = at(0x1000);
-	run_pair_twice({first, first + 0x1000}, 1, 2, true);
-	run_pair_twice({first, first + 0x4000}, 1, 2, true);
-	run_pair_twice({first + 8, first + 0x4000 + 8}, 4, 8, true);
+	run_pair_twice({first, first + 0x1000}, 1, 2);
+	run_pair_twice({first, first + 0x4000}, 1, 2);
+	run_pair_twice({first + 8, first + 0x4000 + 8}, 4, 8);
 	require(model_index(first) != model_index(first + 0x4000));
 }
 
-/* Two targets that the fold still maps to one entry are a miss each time the
- * other has been trained, never a wrong jump: each run enters its own
- * function. */
-void a_fold_collision_is_a_miss_and_never_a_wrong_jump()
+/* A three-target cycle on one primary index must stop missing after
+ * warmup. Exercise both forms of the emitted probe and both tag modes. */
+void three_colliding_targets_stay_trained_in_distinct_alternates()
 {
-	const auto first = at(0x1000);
-	const auto partner = first ^ 0x4004;
-	require(model_index(first) == model_index(partner) && first != partner);
-	run_pair_twice({first, partner}, 1, 2, false);
+	constexpr auto a = at(0x1000);
+	constexpr auto b = a ^ 0x2004;
+	constexpr auto c = a ^ 0x4008;
+	static_assert(model_index(a) == model_index(b) && model_index(b) == model_index(c));
+	run_pair_twice({a, b}, 1, 2);
+	for (const unsigned reg : {1U, 23U}) {
+		Image image;
+		image.put(0, {branch_register(reg)});
+		put_function(image, a, 1);
+		put_function(image, b, 2);
+		put_function(image, c, 3);
+		Machine machine{next_generation++, image.words, data_pages, true, 6};
+		auto executor = make_with();
+		const auto check = [&](std::uint64_t target, unsigned add, bool miss,
+				       bool tbi = false) {
+			auto cpu = jump_to(target);
+			cpu.registers[reg] = target;
+			cpu.tbi_enabled = tbi;
+			const auto result = step(executor, machine, cpu);
+			require_indirect_function_result(result, target, add);
+			require(result.counts.indirect_misses == unsigned(miss));
+			require(result.counts.indirect_trains == unsigned(miss));
+			if (!miss)
+				require(result.dispatches == 1);
+		};
+		for (unsigned lap = 0; lap < 4; ++lap) {
+			check(a, 1, lap == 0);
+			check(b, 2, lap == 0);
+			check(c, 3, lap == 0);
+		}
+		/* Both of C's slots are busy. C with TBI moves A into
+		 * A's empty alternate. A with TBI then displaces plain C. */
+		check(c, 3, true, true);
+		check(a, 1, false);
+		check(c, 3, false);
+		check(a, 1, true, true);
+		check(a, 1, false);
+		check(c, 3, false, true);
+		check(b, 2, false);
+		check(c, 3, true);
+		/* Retire and refill B in its separate alternate. */
+		change_code(machine.generation(), b, add_x0(7));
+		check(c, 3, false);
+		check(b, 7, true);
+		check(b, 7, false);
+		check(a, 1, false, true);
+	}
 }
 
 void a_valid_indirect_target_trains_separately_when_tbi_changes()
@@ -303,14 +359,7 @@ void a_trained_target_losing_execute_permission_faults_at_its_pc()
 		restored.counts.indirect_trains == 1);
 }
 
-/* The unit's probe and the dispatcher's trainer use one index: over many
- * targets, each of which maps wherever the fold sends it (to an entry of its
- * own, or to one of another that was trained after it), the second pass hits
- * exactly the targets whose entry still holds them, as a model of a direct
- * mapped table with the same index says. A probe that indexed another way
- * would miss the entry its target was trained in. The targets are 16 KiB
- * apart in groups (which the index of bits 13:2 alone made one entry) and six
- * of them have a partner the fold still maps to their entry. */
+/* Six primary collisions exercise the alternate path on the second pass. */
 void the_probe_and_the_trainer_agree_on_every_entry()
 {
 	std::vector<std::uint64_t> target;
@@ -320,29 +369,16 @@ void the_probe_and_the_trainer_agree_on_every_entry()
 							 : std::array{0U, 1U, 2U})
 			target.push_back(base + 0x4000U * step_16k);
 		if (group < 6)
-			target.push_back(base ^ 0x4004U);
+			target.push_back(base ^ 0x2004U);
 	}
 	Image image;
 	image.put(0, {branch_register(1)});
 	for (const auto each : target)
 		put_function(image, each, 1);
-	/* The model: the target each entry holds, which a miss trains. */
-	std::array<std::size_t, v2::indirect_entry_count> holder{};
-	holder.fill(target.size());
-	for (std::size_t item = 0; item < target.size(); ++item)
-		holder[model_index(target[item])] = item;
-	std::vector<bool> expect_hit(target.size());
-	std::size_t expected_misses = 0;
-	for (std::size_t item = 0; item < target.size(); ++item) {
-		auto &entry = holder[model_index(target[item])];
-		expect_hit[item] = entry == item;
-		expected_misses += expect_hit[item] ? 0U : 1U;
-		entry = item;
-	}
-	/* The twelve targets of the six pairs that the fold does not separate
-	 * miss at the second pass, each displacing its partner; the other thirty
-	 * hit. */
-	require(expected_misses == 12);
+	std::array<unsigned, v2::indirect_set_count> occupancy{};
+	for (const auto each : target)
+		require(++occupancy[model_index(each)] <= v2::indirect_ways);
+	require(std::ranges::count(occupancy, 2U) == 6);
 	Machine machine{next_generation++, image.words, data_pages, true, 16};
 	auto executor = make_with();
 	for (const auto each : target) {
@@ -351,16 +387,13 @@ void the_probe_and_the_trainer_agree_on_every_entry()
 		require_indirect_function_result(result, each, 1);
 		require(result.counts.indirect_trains == 1);
 	}
-	std::size_t misses = 0;
-	for (std::size_t item = 0; item < target.size(); ++item) {
-		auto cpu = jump_to(target[item]);
+	for (const auto each : target) {
+		auto cpu = jump_to(each);
 		const auto result = step(executor, machine, cpu);
-		require_indirect_function_result(result, target[item], 1);
-		misses += result.counts.indirect_misses;
-		require(result.counts.indirect_misses == (expect_hit[item] ? 0U : 1U));
-		require(result.counts.indirect_trains == (expect_hit[item] ? 0U : 1U));
+		require_indirect_function_result(result, each, 1);
+		require(result.counts.indirect_misses == 0);
+		require(result.counts.indirect_trains == 0);
 	}
-	require(misses == expected_misses);
 }
 
 /* ---- branches through a register that no host register holds ------------ */
@@ -691,8 +724,9 @@ int main(int argc, char **argv)
 		only_row = argv[1];
 	std::signal(SIGABRT, &report_row);
 	ROW(the_index_folds_the_bits_above_the_span_of_the_entry);
+	ROW(a_primary_collision_has_a_distinct_alternate_within_the_region);
 	ROW(two_targets_a_page_and_sixteen_kib_apart_stay_trained);
-	ROW(a_fold_collision_is_a_miss_and_never_a_wrong_jump);
+	ROW(three_colliding_targets_stay_trained_in_distinct_alternates);
 	ROW(a_valid_indirect_target_trains_separately_when_tbi_changes);
 	ROW(a_trained_target_losing_execute_permission_faults_at_its_pc);
 	ROW(the_probe_and_the_trainer_agree_on_every_entry);

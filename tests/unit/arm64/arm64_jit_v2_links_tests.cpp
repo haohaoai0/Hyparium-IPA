@@ -85,6 +85,19 @@ void activate(v2::PatchTable &table, UnitId unit)
 	table.activate(unit, 0, epoch);
 }
 
+void packed_links_preserve_the_context_boundary()
+{
+	static_assert(Walk::packed_fields_fit());
+	Memory memory;
+	v2::PatchTable table{16, 16, memory.words.data()};
+	const auto a = add(table, memory, 0, 16, pc_a);
+	require(!table.activate(a, v2::patch_context_count, epoch));
+	require(!table.active(a, epoch));
+	require(table.activate(a, v2::patch_context_count - 1, epoch));
+	require(Walk::active_count(table, v2::patch_context_count - 1) == 1);
+	require(Walk::active_count(table, 0) == 0);
+}
+
 /* A link branches the site to the target's entry, and a retirement of the
  * target puts the nop back. */
 void a_link_patches_its_site_and_a_retirement_restores_it()
@@ -158,6 +171,11 @@ void a_unit_only_a_dispatch_may_enter_is_not_linked_to()
 	/* It links onward as a source as any unit does. */
 	require(table.link(memory.writer(), b, memory.at(39), a, epoch) ==
 		LinkOutcome::linked);
+	/* Retiring a dispatch-only unit preserves its independent entry flag. */
+	const std::array<v2::CodeRange, 1> change{{{pc_b + 4, 4}}};
+	require(table.retire_overlapping(memory.writer(), 0, change) == 1);
+	require(table.dead(b) && table.dispatch_only(b));
+	require(!table.dead(a) && !table.dispatch_only(a));
 }
 
 /* A unit keyed with the tracked bit, or with it and the top-byte-ignore bit,
@@ -709,7 +727,7 @@ void an_indirect_entry_names_its_target_under_the_tag_of_its_dispatch()
 	const std::uint64_t target = 0x4000'1234 & ~std::uint64_t{3};
 	const char host = 0;
 	require(table.train(target, tag, &host, 3));
-	const auto &entry = table.entries()[v2::IndirectTable::index_of(target)];
+	const auto &entry = table.entries()[v2::indirect_primary_slot(target)];
 	require(entry.key == (target | tag));
 	require(entry.entry == reinterpret_cast<std::uint64_t>(&host));
 	/* No entry of a probe can hold these: a bit above 47 (the probe misses
@@ -720,11 +738,14 @@ void an_indirect_entry_names_its_target_under_the_tag_of_its_dispatch()
 	require(!table.train(target, 0, &host, 3));
 	require(!table.train(target, tag, nullptr, 3));
 	require(!table.train(target, tag, &host, v2::no_unit));
-	/* Another tag is another key. */
+	/* Three tags of the same PC compete for exactly two slots. */
 	const auto other = v2::indirect_tag_bits(6, 4);
-	require(table.train(target, other, &host, 3));
-	require(table.entries()[v2::IndirectTable::index_of(target)].key ==
-		(target | other));
+	const auto third = v2::indirect_tag_bits(7, 4);
+	const auto &alternate = table.entries()[v2::indirect_alternate_slot(target)];
+	require(table.train(target, other, &host, 4));
+	require(entry.key == (target | tag) && alternate.key == (target | other));
+	require(table.train(target, third, &host, 5));
+	require(entry.key == (target | third) && alternate.key == (target | tag));
 }
 
 bool is_dead_unit(const void *self, UnitId unit) noexcept
@@ -736,6 +757,9 @@ bool is_dead_unit(const void *self, UnitId unit) noexcept
 void a_retirement_clears_the_entries_the_retired_unit_owned()
 {
 	v2::IndirectTable table;
+	const auto slot = [](std::uint64_t address) noexcept {
+		return v2::IndirectTable::index_of(address) * v2::indirect_ways;
+	};
 	const auto tag = v2::indirect_tag_bits(1, 0);
 	const char host = 0;
 	require(table.train(0x1000, tag, &host, 1));
@@ -743,13 +767,13 @@ void a_retirement_clears_the_entries_the_retired_unit_owned()
 	require(table.train(0x1008, tag, &host, 2));
 	const UnitId dead = 2;
 	require(table.clear_dead(&is_dead_unit, &dead) == 2);
-	require(table.entries()[v2::IndirectTable::index_of(0x1000)].key != 0);
-	require(table.entries()[v2::IndirectTable::index_of(0x1004)].key == 0 &&
-		table.entries()[v2::IndirectTable::index_of(0x1004)].entry == 0);
-	require(table.entries()[v2::IndirectTable::index_of(0x1008)].key == 0);
+	require(table.entries()[slot(0x1000)].key != 0);
+	require(table.entries()[slot(0x1004)].key == 0 &&
+		table.entries()[slot(0x1004)].entry == 0);
+	require(table.entries()[slot(0x1008)].key == 0);
 	/* Nothing is left to clear, and the entry of the live owner stays. */
 	require(table.clear_dead(&is_dead_unit, &dead) == 0);
-	require(table.entries()[v2::IndirectTable::index_of(0x1000)].key != 0);
+	require(table.entries()[slot(0x1000)].key != 0);
 }
 
 /* More entries than the list holds set overflow, and the next retirement
@@ -758,6 +782,9 @@ void a_retirement_clears_the_entries_the_retired_unit_owned()
 void a_list_that_overflowed_is_cleared_from_every_entry()
 {
 	v2::IndirectTable table;
+	const auto slot = [](std::uint64_t address) noexcept {
+		return v2::IndirectTable::index_of(address) * v2::indirect_ways;
+	};
 	const auto tag = v2::indirect_tag_bits(1, 0);
 	const char host = 0;
 	for (std::size_t index = 0; index < v2::indirect_dirty_capacity; ++index)
@@ -771,11 +798,11 @@ void a_list_that_overflowed_is_cleared_from_every_entry()
 	require(Indirect::listed(table) == v2::indirect_dirty_capacity);
 	const UnitId dead = 9;
 	require(table.clear_dead(&is_dead_unit, &dead) == 1);
-	require(table.entries()[v2::IndirectTable::index_of(last)].key == 0);
+	require(table.entries()[slot(last)].key == 0);
 	/* A whole clear forgets the overflow. */
 	table.clear();
 	require(!Indirect::overflowed(table) && Indirect::listed(table) == 0);
-	require(table.entries()[v2::IndirectTable::index_of(4)].key == 0);
+	require(table.entries()[slot(4)].key == 0);
 }
 
 /* A context draws one tag, whatever its dispatches set up, and a tag is never
@@ -815,13 +842,17 @@ void the_tags_running_out_clears_the_table_and_starts_a_round()
 		++drawn;
 	}
 	require(drawn == v2::indirect_tag_limit && Indirect::round(table) == round);
-	require(table.entries()[v2::IndirectTable::index_of(0x2000)].key != 0);
+	require(table.entries()[v2::IndirectTable::index_of(0x2000) *
+				v2::indirect_ways]
+			.key != 0);
 	const auto before = contexts[0].tag;
 	/* The next draw has none to give. */
 	v2::PatchTable::Context late;
 	const auto tag = table.tag_for(late);
 	require(tag == 1 && Indirect::round(table) == round + 1);
-	require(table.entries()[v2::IndirectTable::index_of(0x2000)].key == 0);
+	require(table.entries()[v2::IndirectTable::index_of(0x2000) *
+				v2::indirect_ways]
+			.key == 0);
 	/* A context of the earlier round draws again, and gets another value than
 	 * it had. */
 	const auto again = table.tag_for(contexts[0]);
@@ -862,6 +893,7 @@ int main(int argc, char **argv)
 	if (argc > 1)
 		only_row = argv[1];
 	std::signal(SIGABRT, &report_row);
+	ROW(packed_links_preserve_the_context_boundary);
 	ROW(a_link_patches_its_site_and_a_retirement_restores_it);
 	ROW(a_tracked_key_names_the_guest_bytes_of_its_address);
 	ROW(a_retired_source_receives_no_unpatch_write);

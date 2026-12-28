@@ -214,23 +214,31 @@ private:
 	/* The rows' walks of the lists (arm64_jit_v2_table_inspectors.hpp). */
 	friend struct PatchTableInspector;
 
+	/* Configured tables fit in 24-bit unit ids. Clamp standalone
+	 * allocations too so the packed links can never truncate an id. */
+	static constexpr unsigned link_bits = 24;
+	static constexpr std::size_t unit_limit = (std::size_t{1} << link_bits) - 1U;
+	static_assert(patch_context_count <= 64);
+
 	struct Unit final {
 		std::uint64_t key;
 		std::uint64_t epoch;
 		std::uint32_t entry;
 		std::uint32_t in_head;
 		std::uint32_t out_head;
-		std::uint32_t next_active;
+		std::uint32_t next_active : link_bits;
+		std::uint32_t context : 6;
+		bool dead : 1;
+		bool dispatch_only : 1;
 		std::uint32_t prev_active;
-		/* The neighbours in the unit's bucket of the page index. */
-		std::uint32_t page_next;
-		std::uint32_t page_prev;
 		std::uint32_t code_bytes;
-		std::uint16_t span_bytes;
-		std::uint8_t context;
-		bool dead;
-		bool dispatch_only;
+		/* The two page-index links and the guest span share one word. */
+		std::uint64_t page_next : link_bits;
+		std::uint64_t page_prev : link_bits;
+		std::uint64_t span_bytes : 16;
 	};
+	static_assert(sizeof(Unit) == 48);
+
 	struct Edge final {
 		std::uint32_t site;
 		std::uint32_t source;

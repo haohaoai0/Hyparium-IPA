@@ -13,6 +13,25 @@
 
 namespace uml::network {
 
+namespace {
+
+/* The first frame may be the only wake of a burst. Retry interruptions,
+ * but never wait on a full nonblocking pipe: it is already readable.
+ * Only bytes actually added count towards the next receive drain. */
+bool signal_pipe(int fd) noexcept
+{
+	if (fd < 0)
+		return false;
+	const std::byte value{1};
+	ssize_t written;
+	do {
+		written = ::write(fd, &value, sizeof(value));
+	} while (written < 0 && errno == EINTR);
+	return written == 1;
+}
+
+} // namespace
+
 SlirpProvider *SlirpProvider::from_opaque(void *opaque) noexcept
 {
 	return static_cast<SlirpProvider *>(opaque);
@@ -20,9 +39,7 @@ SlirpProvider *SlirpProvider::from_opaque(void *opaque) noexcept
 
 void SlirpProvider::wake() noexcept
 {
-	const std::byte value{1};
-	if (wake_pipe_[1].get() >= 0)
-		(void)::write(wake_pipe_[1].get(), &value, sizeof(value));
+	(void)signal_pipe(wake_pipe_[1].get());
 }
 
 void SlirpProvider::notify_callback(void *opaque) noexcept
@@ -64,11 +81,8 @@ slirp_ssize_t SlirpProvider::enqueue_received(
 	/* One byte for every frame: the kernel watches the pipe edge-triggered,
 	 * so each frame raises the interrupt again. read() takes the bytes back
 	 * in batches. */
-	if (receive_pipe_[1].get() >= 0) {
-		const std::byte value{1};
-		if (::write(receive_pipe_[1].get(), &value, sizeof(value)) == 1)
-			++receive_signals_;
-	}
+	if (signal_pipe(receive_pipe_[1].get()))
+		++receive_signals_;
 	return static_cast<slirp_ssize_t>(frame.size());
 }
 

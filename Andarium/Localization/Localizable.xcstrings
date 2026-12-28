@@ -31563,6 +31563,94 @@
         }
       }
     },
+    "Hold for 12 seconds to confirm shutdown." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الضغط مطولًا لمدة 12 ثانية لإظهار تأكيد إيقاف التشغيل."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Bestätigen des Herunterfahrens 12 Sekunden gedrückt halten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén pulsado durante 12 segundos para confirmar el apagado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maintenez le bouton enfoncé pendant 12 secondes pour confirmer l’arrêt."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12秒間押し続けると、シャットダウンの確認画面が表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종료를 확인하려면 12초 동안 길게 누르세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przytrzymaj przez 12 sekund, aby potwierdzić wyłączenie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantenha pressionado por 12 segundos para confirmar o desligamento."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удерживайте 12 секунд для подтверждения выключения."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapatmayı onaylamak için 12 saniye basılı tutun."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Утримуйте 12 секунд, щоб підтвердити вимкнення."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhấn giữ trong 12 giây để xác nhận tắt máy."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住电源键12秒后显示关机确认。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住電源鍵12秒後顯示關機確認。"
+          }
+        }
+      }
+    },
     "Hold for the power menu" : {
       "localizations" : {
         "ar" : {
@@ -35445,6 +35533,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它來自比此App的%@更新的版本。請更新Andarium以回復它。"
+          }
+        }
+      }
+    },
+    "Keep Andarium open and check whether HyperOS is still running." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُرجى إبقاء Andarium مفتوحًا والتحقق مما إذا كان HyperOS لا يزال قيد التشغيل."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lass Andarium geöffnet und prüfe, ob HyperOS noch läuft."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén Andarium abierto y comprueba si HyperOS sigue en marcha."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardez Andarium ouvert et vérifiez si HyperOS fonctionne encore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andariumを開いたまま、HyperOSがまだ動作しているか確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium을 열어 둔 채 HyperOS가 아직 실행 중인지 확인하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie zamykaj aplikacji Andarium i sprawdź, czy HyperOS nadal działa."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantenha o Andarium aberto e verifique se o HyperOS ainda está em execução."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставьте Andarium открытым и проверьте, работает ли ещё HyperOS."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium’u açık tutun ve HyperOS’un hâlâ çalışıp çalışmadığını kontrol edin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Залиште Andarium відкритим і перевірте, чи досі працює HyperOS."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ Andarium mở và kiểm tra xem HyperOS có còn chạy không."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请保持Andarium打开，检查HyperOS是否仍在运行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請保持Andarium開啟，檢查HyperOS是否仍在執行。"
           }
         }
       }
@@ -53469,6 +53645,94 @@
         }
       }
     },
+    "Save your work first. Only the virtual machine will shut down." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُرجى حفظ العمل أولًا. سيتوقف تشغيل الجهاز الافتراضي فقط."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichere zuerst deine Arbeit. Nur die virtuelle Maschine wird heruntergefahren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarda tu trabajo primero. Solo se apagará la máquina virtual."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrez d’abord votre travail. Seule la machine virtuelle s’éteindra."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先に作業内容を保存してください。仮想マシンのみがシャットダウンします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "먼저 작업을 저장하세요. 가상 머신만 종료됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Najpierw zapisz swoją pracę. Wyłączy się tylko maszyna wirtualna."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salve seu trabalho primeiro. Apenas a máquina virtual será desligada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала сохраните работу. Выключится только виртуальная машина."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce çalışmanızı kaydedin. Yalnızca sanal makine kapatılacak."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спочатку збережіть свою роботу. Вимкнеться лише віртуальна машина."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy lưu công việc trước. Chỉ máy ảo sẽ tắt."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先保存工作。只有虚拟机会关机。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請先儲存工作。只有虛擬機器會關機。"
+          }
+        }
+      }
+    },
     "Saving recovery log" : {
       "localizations" : {
         "ar" : {
@@ -56501,6 +56765,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "關機"
+          }
+        }
+      }
+    },
+    "Shut down HyperOS?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل تريد إيقاف تشغيل HyperOS؟"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HyperOS herunterfahren?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Apagar HyperOS?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Éteindre HyperOS ?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HyperOSをシャットダウンしますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HyperOS를 종료하시겠습니까?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyłączyć HyperOS?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desligar o HyperOS?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выключить HyperOS?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HyperOS kapatılsın mı?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнути HyperOS?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tắt HyperOS?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭HyperOS？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉HyperOS？"
           }
         }
       }
@@ -60699,6 +61051,94 @@
         }
       }
     },
+    "Startup time" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وقت بدء التشغيل"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startdauer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiempo de arranque"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durée du démarrage"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起動経過時間"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시작 소요 시간"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czas uruchamiania"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempo de inicialização"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время запуска"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başlatma süresi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Час запуску"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thời gian khởi động"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启动用时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "啟動用時"
+          }
+        }
+      }
+    },
     "Stats" : {
       "localizations" : {
         "ar" : {
@@ -64323,90 +64763,90 @@
         }
       }
     },
-    "The first-run setup may take a few minutes." : {
+    "The first-run setup can take nearly 10 minutes. After startup, wait for CPU usage to drop before using the virtual machine." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "قد يستغرق الإعداد الأول بضع دقائق."
+            "value" : "قد يستغرق الإعداد الأولي قرابة 10 دقائق. بعد بدء التشغيل، يُنصح بالانتظار حتى ينخفض استخدام المعالج قبل استخدام الجهاز الافتراضي."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die erste Einrichtung kann einige Minuten dauern."
+            "value" : "Die Ersteinrichtung kann fast 10 Minuten dauern. Warte nach dem Start, bis die CPU-Auslastung sinkt, bevor du die virtuelle Maschine verwendest."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La configuración de primera ejecución puede tardar unos minutos."
+            "value" : "La configuración inicial puede tardar casi 10 minutos. Tras el arranque, espera a que baje el uso de la CPU antes de usar la máquina virtual."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La configuration initiale peut prendre quelques minutes."
+            "value" : "La configuration initiale peut prendre près de 10 minutes. Après le démarrage, attendez que l’utilisation du processeur baisse avant d’utiliser la machine virtuelle."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "初回セットアップには数分かかることがあります。"
+            "value" : "初回設定には10分近くかかる場合があります。起動後はCPU使用率が下がるのを待ってから操作することをおすすめします。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "초기 설정에 몇 분 정도 걸릴 수 있습니다."
+            "value" : "초기 설정에 10분 가까이 걸릴 수 있습니다. 시작 후 CPU 사용량이 낮아질 때까지 기다렸다가 가상 머신을 사용하세요."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Konfiguracja przy pierwszym uruchomieniu może potrwać kilka minut."
+            "value" : "Pierwsza konfiguracja może potrwać prawie 10 minut. Po uruchomieniu poczekaj, aż obciążenie procesora spadnie, zanim zaczniesz korzystać z maszyny wirtualnej."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A configuração da primeira inicialização pode levar alguns minutos."
+            "value" : "A configuração inicial pode levar quase 10 minutos. Após a inicialização, aguarde o uso da CPU diminuir antes de usar a máquina virtual."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Первоначальная настройка может занять несколько минут."
+            "value" : "Первоначальная настройка может занять почти 10 минут. После запуска дождитесь снижения нагрузки на процессор, прежде чем пользоваться виртуальной машиной."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İlk kurulum birkaç dakika sürebilir."
+            "value" : "İlk kurulum yaklaşık 10 dakika sürebilir. Başlatma tamamlandıktan sonra sanal makineyi kullanmadan önce CPU kullanımının düşmesini bekleyin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Перше налаштування може тривати кілька хвилин."
+            "value" : "Початкове налаштування може тривати майже 10 хвилин. Після запуску дочекайтеся зниження навантаження на процесор, перш ніж користуватися віртуальною машиною."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quá trình thiết lập lần đầu có thể mất vài phút."
+            "value" : "Quá trình thiết lập lần đầu có thể mất gần 10 phút. Sau khi khởi động, hãy chờ mức sử dụng CPU giảm xuống rồi mới dùng máy ảo."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "首次设置可能需要几分钟。"
+            "value" : "首次设置可能需要近 10 分钟，开机后建议等待 CPU 占用降低后再进行操作"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "首次設定可能需要幾分鐘。"
+            "value" : "首次設定可能需要近 10 分鐘，開機後建議等待 CPU 使用率降低後再操作"
           }
         }
       }

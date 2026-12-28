@@ -16,9 +16,9 @@ PatchTable::PatchTable(std::size_t units, std::size_t edges,
 	: base_{static_cast<const std::byte *>(base)}, unit_capacity_{units},
 	  edge_capacity_{edges}
 {
-	/* Ids are 32 bits and counted from one. */
+	/* Ids are counted from one. Unit ids must fit the packed links. */
 	constexpr auto limit = std::size_t{std::numeric_limits<std::uint32_t>::max()} - 1U;
-	unit_capacity_ = std::min(unit_capacity_, limit);
+	unit_capacity_ = std::min(unit_capacity_, unit_limit);
 	edge_capacity_ = std::min(edge_capacity_, limit);
 	bucket_count_ = bucket_count_for(unit_capacity_);
 	units_ = std::unique_ptr<Unit[]>{
@@ -126,14 +126,14 @@ UnitId PatchTable::add_unit(const UnitInfo &info) noexcept
 		.in_head = 0,
 		.out_head = 0,
 		.next_active = 0,
-		.prev_active = 0,
-		.page_next = 0,
-		.page_prev = 0,
-		.code_bytes = info.code_bytes,
-		.span_bytes = info.span_bytes,
 		.context = 0,
 		.dead = false,
 		.dispatch_only = info.dispatch_only,
+		.prev_active = 0,
+		.code_bytes = info.code_bytes,
+		.page_next = 0,
+		.page_prev = 0,
+		.span_bytes = info.span_bytes,
 	};
 	return static_cast<UnitId>(++unit_count_);
 }
@@ -188,6 +188,8 @@ bool PatchTable::active(UnitId unit, std::uint64_t epoch) const noexcept
 bool PatchTable::activate(UnitId unit, unsigned context,
 			  std::uint64_t epoch) noexcept
 {
+	if (context >= patch_context_count)
+		return false;
 	auto &record = unit_at(unit);
 	if (record.dead)
 		return false;

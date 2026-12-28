@@ -161,6 +161,8 @@ bool receive_readiness_follows_the_ring(void *network, SlirpProvider &provider)
 			return fail("a frame did not raise the interrupt again");
 	}
 	::close(queue);
+	if (uml_slirp_net_read(network, buffer.data(), buffer.size() - 1) != -EMSGSIZE)
+		return fail("a short read did not preserve the pending frame");
 	for (int index = 0; index < 3; ++index) {
 		if (::poll(&irq, 1, 0) != 1)
 			return fail("queued frames left the interrupt quiet");

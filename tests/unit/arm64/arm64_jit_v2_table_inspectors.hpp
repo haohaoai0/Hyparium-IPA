@@ -17,6 +17,21 @@
 namespace uml::cpu::arm64::jit::v2 {
 
 struct PatchTableInspector final {
+	[[nodiscard]] static constexpr bool packed_fields_fit() noexcept
+	{
+		PatchTable::Unit unit{};
+		unit.next_active = PatchTable::unit_limit;
+		unit.context = patch_context_count - 1;
+		unit.dead = true;
+		unit.dispatch_only = true;
+		unit.page_next = PatchTable::unit_limit - 1;
+		unit.page_prev = PatchTable::unit_limit;
+		unit.span_bytes = 0xffff;
+		return unit.next_active == 0xffffff && unit.context == 63 &&
+		       unit.dead && unit.dispatch_only && unit.page_next == 0xfffffe &&
+		       unit.page_prev == 0xffffff && unit.span_bytes == 0xffff;
+	}
+
 	/* The units on a context's list. A walk is bounded by the table's
 	 * capacity, so that a list that leads back to itself fails a row instead
 	 * of hanging it. */

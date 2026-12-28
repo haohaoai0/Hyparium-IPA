@@ -833,6 +833,33 @@ struct UnsignedProofInstanceTests {
         #expect(try Data(contentsOf: files.data) == Data("proof data".utf8))
     }
 
+    @Test func fixedPanelRequiresMatchingProofAndLayout() throws {
+        let sha = String(repeating: "a", count: 64)
+        let id = "unsigned-proof-hyperos-piano-" + sha.prefix(12)
+        func enabled(
+            acceptance: String = "unsigned-proof", release: String, panel: String = "natural-portrait-rot270-v1",
+            source: String, staged: String
+        ) throws -> Bool {
+            let manifest: [String: Any] = [
+                "release_id": release, "acceptance": acceptance,
+                "android": ["fingerprint": "f", "build_number": 1, "security_patch": "2026-10-01"],
+                "producer": ["panel_input": panel, "system_disk_sha256": source],
+                "proof_staging": ["staged_disk_sha256": staged]
+            ]
+            let layout = #"{"system_disk":{"sha256":"\#(sha)"},"data_disk":{"layout_version":1,"capacity_gib":{"minimum":4,"default":8,"maximum":64}}}"#
+            return try ReleaseIdentity(
+                manifest: JSONSerialization.data(withJSONObject: manifest), layout: Data(layout.utf8)
+            ).usesFixedLandscapePanel
+        }
+        #expect(try enabled(release: id, source: sha, staged: sha))
+        #expect(try !enabled(acceptance: "accepted", release: id, source: sha, staged: sha))
+        #expect(try !enabled(release: Self.proof, source: sha, staged: sha))
+        #expect(try !enabled(release: id, panel: "", source: sha, staged: sha))
+        #expect(try !enabled(release: id, source: "", staged: sha))
+        #expect(try !enabled(release: id, source: sha, staged: ""))
+        #expect(!release().usesFixedLandscapePanel)
+    }
+
     @Test func aReleaseIdentityKnowsAProofFromItsManifestsAcceptanceAlone() throws {
         let layout = #"{"system_disk": {"sha256": "\#(String(repeating: "c", count: 64))"}, "data_disk": {"layout_version": 1, "capacity_gib": {"minimum": 4, "default": 8, "maximum": 64}}}"#
         func identity(_ id: String, acceptance: String?) throws -> ReleaseIdentity {
@@ -963,6 +990,26 @@ struct UnsignedProofInstanceTests {
         #expect(previous.state == signed)
         #expect(try encoder.encode(previous) == bytes)
         #expect(try JSONDecoder().decode(InstanceState.self, from: encoder.encode(previous)) == signed)
+    }
+
+    @Test func aNewClientReopeningTheSameProofKeepsTheDiskAndBothIdentities() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = InstanceFiles(directory: root)
+        let proof = release(Self.proof, build: 300, sha: sha, proof: true)
+        try files.apply(try files.decide(for: proof), release: proof)
+        let legacyIdentity = root.appendingPathComponent("identity.json.bluetooth")
+        let payloads = [files.data, files.identity, legacyIdentity].map { ($0, Data($0.lastPathComponent.utf8)) }
+        for (url, bytes) in payloads { try bytes.write(to: url) }
+        try files.booted(release: proof)
+        try files.complete(release: proof)
+
+        let reopened = InstanceFiles(directory: root)
+        let decision = try reopened.decide(for: proof)
+        try #require(decision.action == .boot)
+        try reopened.apply(decision, release: proof)
+        #expect(!reopened.firstBootPending)
+        for (url, bytes) in payloads { #expect(try Data(contentsOf: url) == bytes) }
     }
 
     @Test func anInstanceAProofCreatesRecordsItAndKeepsTheWordThroughItsLife() throws {
@@ -1150,7 +1197,7 @@ struct SpeechUsedMarkerTests {
 }
 
 /// Whether a guest's first Android boot has been seen to complete, which the
-/// slow-start notice reads to give a first boot its longer time: a persisted
+/// boot screen reads to choose the first-start wording: a persisted
 /// fact, since the plan from the files says only that the data disk exists.
 struct FirstBootMarkerTests {
     @Test func aGuestsFirstBootIsPendingUntilAndroidBootedOnce() throws {

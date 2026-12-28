@@ -4,6 +4,10 @@
 
 #include "busy_context_parking.hpp"
 #include "deferred_fences.hpp"
+#if defined(UML_TRANSITION_TRACE)
+#include "transition_trace.hpp"
+#include <time.h>
+#endif
 #include "platform/descriptor.hpp"
 #include "platform/graphics_wait_figures.hpp"
 #include "protocol.hpp"
@@ -337,9 +341,18 @@ public:
             responseCapacity < sizeof(protocol::GpuControlHeader)) {
             return {.action = uml::virtio::VhostUserQueueAction::complete};
         }
-        if (!fences_.empty() && !fences_.orderingRelaxed() &&
+        const bool blocked = !fences_.empty() && !fences_.orderingRelaxed() &&
             fences_.gatesQueue() &&
-            !gpu_.canProcessWhileFencesPending(request, cursorQueue)) {
+            !gpu_.canProcessWhileFencesPending(request, cursorQueue);
+#if defined(UML_TRANSITION_TRACE)
+        const auto token = cursorQueue ? 0 : transitionTrace().active();
+        const bool flush = !cursorQueue && request.size() >= sizeof(protocol::GpuControlHeader) &&
+            loadUnaligned<protocol::GpuControlHeader>(request.data()).type ==
+                static_cast<std::uint32_t>(protocol::GpuCommand::resourceFlush);
+        if (token)
+            transportTimeline.begin(token, flush, blocked, flush ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0);
+#endif
+        if (blocked) {
             return {.action = uml::virtio::VhostUserQueueAction::retry};
         }
 
@@ -373,8 +386,18 @@ public:
             const ScopedGraphicsCall call(waitFiguresOfGpu(),
                 GraphicsActivity::command, subject.command, subject.context,
                 subject.sizeA, subject.sizeB);
-            return gpu_.processWithDeferredFence(
+#if defined(UML_TRANSITION_TRACE)
+            const bool submit = !cursorQueue &&
+                subject.command == static_cast<std::uint32_t>(protocol::GpuCommand::submit3d);
+            const auto before = token && submit ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+#endif
+            auto reply = gpu_.processWithDeferredFence(
                 request, cursorQueue, requestId, responseCapacity);
+#if defined(UML_TRANSITION_TRACE)
+            if (before)
+                transportTimeline.submitted(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - before);
+#endif
+            return reply;
         }();
         if (const auto error = errorReplyType(result.response))
             waitFiguresOfGpu().noteErrorReply(error);
@@ -997,6 +1020,9 @@ public:
 
     void reset() noexcept override
     {
+#if defined(UML_TRANSITION_TRACE)
+        transportTimeline = {};
+#endif
         cancelFenceTimer(eventQueue_.get());
         pollDeadline_.disarmed();
         fences_.clear();

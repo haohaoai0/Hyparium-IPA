@@ -9,6 +9,9 @@ import SwiftUI
 struct SessionView: View {
     @Environment(AppModel.self) private var model
     let mode: StartMode
+    @State private var showPowerActions = false
+    @State private var powerPending = false
+    @State private var powerFailed = false
 
     var body: some View {
         @Bindable var model = model
@@ -19,6 +22,33 @@ struct SessionView: View {
             // screen reader takes the picture's (`AppModel.touchCovers`).
             .collectsTouchCovers(in: model.touchCoverViews)
             .statusBarHidden(true)
+            .alert("Shut down HyperOS?", isPresented: $showPowerActions) {
+                Button("Shut down", role: .destructive) {
+                    guard !powerPending, let runtime else { return }
+                    powerPending = true
+                    Task { @MainActor in
+                        defer { powerPending = false }
+                        do { try await runtime.powerOffFromSideKey() }
+                        catch { powerFailed = true }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Save your work first. Only the virtual machine will shut down.")
+            }
+            .alert("Android could not be shut down", isPresented: $powerFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Keep Andarium open and check whether HyperOS is still running.")
+            }
+            .overlay {
+                if powerPending {
+                    ProgressView("Shutting down…")
+                        .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle()).onTapGesture {}
+                }
+            }
             // The system honours the bottom edge's deferral only while the
             // home indicator is visible: with it hidden, one swipe goes Home.
             .persistentSystemOverlays(.visible)
@@ -80,7 +110,19 @@ struct SessionView: View {
         }
     }
 
-    private var actions: SideKeyActions { Self.actions(of: model) }
+    private var runtime: LiveRuntime? { model.driver as? LiveRuntime }
+
+    private var actions: SideKeyActions {
+        var keys = Self.actions(of: model)
+        if mode == .normal, LandscapePanel.active {
+            keys.startPower = StartPowerPress {
+                guard !powerPending, !showPowerActions, !powerFailed, let runtime else { return nil }
+                model.faceIDPersonAsksAgain()
+                return runtime.startPowerPress { showPowerActions = true }
+            }
+        }
+        return keys
+    }
 
     /// What the keys do in a run of `model`, on the runtime that drives it at the moment of each press.
     static func actions(of model: AppModel) -> SideKeyActions {

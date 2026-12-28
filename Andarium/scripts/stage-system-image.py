@@ -47,6 +47,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ACCEPTANCE = ROOT / "android/lineage-24/metadata/accepted-release.env"
 DEFAULT_RELEASES = ROOT / ".build/android/releases"
 DEFAULT_OUTPUT = ROOT / ".build/andarium-system"
+HYPEROS_SYSTEM = ROOT / ".build/hyperos-system"
+HYPEROS_PINS = ROOT / "Andarium/Config/HyperOS.json"
 # The tracked metadata of this checkout that an unsigned proof's missing fields
 # come from: the image line's, and the accepted Android kernel's, whose runtime
 # the application packages.
@@ -734,10 +736,75 @@ def check_aot_artifact(artifact: Path, staged: Path) -> None:
         )
 
 
+def check_destination(source: Path, output: Path) -> None:
+    target = output.resolve()
+    if source == target or source in target.parents or target in source.parents:
+        raise StageError("system input and output must be separate")
+
+
+def embed_lineageos(output: Path | None, artifact: Path | None) -> None:
+    accepted = contract_checks.parse_assignments(DEFAULT_ACCEPTANCE, StageError)
+    source = DEFAULT_OUTPUT
+    if not source.is_dir():
+        source = DEFAULT_RELEASES / accepted["LINEAGE24_ACCEPTED_DIRECTORY_NAME"]
+    if not source.is_dir():
+        raise StageError(
+            "LineageOS image missing: stage the accepted release in .build/andarium-system"
+        )
+    source = source.resolve()
+    check_release_directories(source)
+    data = read_manifest(source)
+    manifest = parse_object(data, MANIFEST, strict=True)
+    record = check_release(source, manifest, accepted)
+    recording, note = accepted_recording(manifest["release_id"], ROOT / recording_contract.DESCRIPTOR, ROOT)
+    root_files = check_root(source, manifest)
+
+    def verify(directory: Path) -> None:
+        check_release(directory, manifest, accepted)
+        if record is not None:
+            verify_partitions(directory, record)
+        if artifact is not None:
+            check_aot_artifact(artifact, directory)
+
+    if output is not None and source != output.resolve():
+        check_destination(source, output)
+        stage(source, output, data, root_files, check=verify, recording=recording)
+    else:
+        verify(source)
+    if note:
+        print(note)
+    print(f"verified LineageOS {manifest['release_id']}: {output or source}")
+
+
+def embed_hyperos(output: Path | None, artifact: Path | None) -> None:
+    source = HYPEROS_SYSTEM.resolve()
+    if not source.is_dir():
+        raise StageError("HyperOS image missing: set up .build/hyperos-system (Andarium/README.md)")
+    pins = read_strict_json(HYPEROS_PINS)
+    if set(pins) != set(FILES):
+        raise StageError("incomplete HyperOS image descriptor")
+
+    def verify(directory: Path, *, hash_disk: bool = True) -> None:
+        for name in FILES:
+            path = magisk_image.real_path_below(directory, name, StageError)
+            if (name != SYSTEM_DISK or hash_disk) and sha256_of(path) != pins[name]:
+                raise StageError(f"HyperOS digest mismatch: {name}")
+        if hash_disk and artifact is not None:
+            check_aot_artifact(artifact, directory)
+
+    # Reject stale metadata before copying. Hash the large disk only once,
+    # on the bytes about to be published, or in place for a preflight.
+    verify(source, hash_disk=output is None)
+    if output is not None:
+        check_destination(source, output)
+        stage(source, output, check=verify)
+    print(f"verified HyperOS {pins[SYSTEM_DISK][:12]}: {output or source}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--release", type=Path, help="a release directory (default: the accepted release)"
+        "--release", type=Path, help="prepare an explicit upstream release separately"
     )
     parser.add_argument(
         "--unsigned-proof",
@@ -752,11 +819,15 @@ def main(argv: list[str] | None = None) -> int:
         help="refuse unless this AOT artifact (tools/aot/release_artifact.py) was made from the "
         "system being staged, as the launch compares them",
     )
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(
-        "--acceptance", type=Path, default=DEFAULT_ACCEPTANCE, help=argparse.SUPPRESS
+        "--output", type=Path, help="destination directory (app image default: verify only)"
     )
-    parser.add_argument("--releases", type=Path, default=DEFAULT_RELEASES, help=argparse.SUPPRESS)
+    parser.add_argument("--acceptance", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--releases", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--system", choices=("auto", "hyperos", "lineageos"),
+        help="verify a developer image, or copy it to --output (auto prefers pinned HyperOS)",
+    )
     parser.add_argument(
         "--recording-descriptor",
         type=Path,
@@ -773,6 +844,25 @@ def main(argv: list[str] | None = None) -> int:
     recording = None
     recording_note = None
     try:
+        upstream = (arguments.release, arguments.acceptance, arguments.releases)
+        if arguments.system and (arguments.unsigned_proof or any(upstream)):
+            raise StageError("--system cannot be combined with release or proof options")
+        system = arguments.system or os.environ.get("ANDARIUM_SYSTEM")
+        if system is not None and not arguments.unsigned_proof and not any(upstream):
+            if system not in ("auto", "hyperos", "lineageos"):
+                raise StageError("ANDARIUM_SYSTEM must be auto, hyperos or lineageos")
+            if system == "auto" and not (HYPEROS_SYSTEM / SYSTEM_DISK).exists():
+                print(
+                    "warning: HyperOS image unavailable, falling back to LineageOS",
+                    file=sys.stderr,
+                )
+                system = "lineageos"
+            embed = embed_lineageos if system == "lineageos" else embed_hyperos
+            embed(arguments.output, arguments.aot_artifact)
+            return 0
+        arguments.acceptance = arguments.acceptance or DEFAULT_ACCEPTANCE
+        arguments.releases = arguments.releases or DEFAULT_RELEASES
+        arguments.output = arguments.output or DEFAULT_OUTPUT
         accepted = None
         release = arguments.release
         if release is None:

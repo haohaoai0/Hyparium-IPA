@@ -90,17 +90,19 @@ class ServiceTests(unittest.TestCase):
                 self.assertTrue(messages and "refused" in messages[0])
 
     def test_a_write_that_fails_refuses_the_whole_request(self) -> None:
-        jit, writes, _ = service(fail_at=2)
+        jit, writes, messages = service(fail_at=2)
         reply = jit.handle(debugger.decode(debugger.PREPARE, REGION, 4 * PAGE))
         self.assertEqual(reply, debugger.Reply(x0=0))
         self.assertEqual(len(writes), 2)
+        self.assertEqual(messages, ["the write at page 2 of 4 failed"])
 
     def test_an_empty_region_needs_no_write(self) -> None:
-        jit, writes, _ = service()
+        jit, writes, messages = service()
         self.assertEqual(
             jit.handle(debugger.decode(debugger.PREPARE, REGION, 0)), debugger.Reply(x0=REGION)
         )
         self.assertEqual(writes, [])
+        self.assertEqual(messages, [])
 
     def test_detach_is_asked_for_once_and_remembered(self) -> None:
         jit, writes, _ = service()
@@ -122,6 +124,74 @@ class ServiceTests(unittest.TestCase):
 
     def test_the_request_is_brk_f00d(self) -> None:
         self.assertEqual(debugger.REQUEST_WORD, 0xD4200000 | (0xF00D << 5))
+
+
+class WriteTimingTests(unittest.TestCase):
+    def measure(self, durations_ms: list[int]) -> str:
+        elapsed = 0
+        durations = iter(durations_ms)
+        messages: list[str] = []
+
+        def write(_address: int, _size: int) -> bool:
+            nonlocal elapsed
+            elapsed += next(durations) * 1_000_000
+            return True
+
+        jit = debugger.JitService(write, messages.append)
+        with mock.patch.object(debugger.time, "monotonic_ns", side_effect=lambda: elapsed) as clock:
+            reply = jit.handle(debugger.Request(debugger.PREPARE, REGION, len(durations_ms) * PAGE))
+        self.assertEqual(reply, debugger.Reply(x0=REGION))
+        self.assertEqual(clock.call_count, 2 * len(durations_ms))
+        self.assertEqual(len(messages), 2)
+        return messages[1]
+
+    def test_tail_includes_the_slowest_one_percent_rounded_up(self) -> None:
+        # The two slowest writes occur first. Only aggregate durations are logged.
+        self.assertEqual(
+            self.measure([40, 20] + [1] * 50 + [2] * 45 + [3] * 4),
+            "logical writes: n=101 total_ms=212.000 p50_ms=2.000 p95_ms=3.000 "
+            "p99_ms=20.000 max_ms=40.000 top1_ms=60.000",
+        )
+
+    def test_uniform_slowdown_moves_every_percentile(self) -> None:
+        for delay in (1, 4):
+            self.assertEqual(
+                self.measure([delay] * 100),
+                f"logical writes: n=100 total_ms={100 * delay}.000 p50_ms={delay}.000 "
+                f"p95_ms={delay}.000 p99_ms={delay}.000 max_ms={delay}.000 top1_ms={delay}.000",
+            )
+
+    def test_aggregation_runs_once_after_the_original_elapsed_time_is_logged(self) -> None:
+        jit, _, messages = service()
+        summary = debugger._write_summary
+
+        def aggregate(samples: list[int]) -> str:
+            self.assertEqual(len(messages), 1)
+            self.assertIn("1 pages in 0.5 s (packet, 1 writes)", messages[0])
+            return summary(samples)
+
+        with (
+            mock.patch.object(debugger.time, "monotonic", side_effect=[1.0, 1.5]),
+            mock.patch.object(debugger.time, "monotonic_ns", side_effect=[10, 1_234_010]),
+            mock.patch.object(debugger, "_write_summary", side_effect=aggregate) as summarize,
+        ):
+            jit.handle(debugger.Request(debugger.PREPARE, REGION, PAGE))
+        summarize.assert_called_once_with([1_234_000])
+        self.assertEqual(
+            messages[1],
+            "logical writes: n=1 total_ms=1.234 p50_ms=1.234 p95_ms=1.234 "
+            "p99_ms=1.234 max_ms=1.234 top1_ms=1.234",
+        )
+
+    def test_write_exception_propagates_without_a_partial_summary(self) -> None:
+        messages: list[str] = []
+        write = mock.Mock(side_effect=[True, RuntimeError("interrupted")])
+        jit = debugger.JitService(write, messages.append)
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            jit.handle(debugger.Request(debugger.PREPARE, REGION, 3 * PAGE))
+        self.assertEqual(write.call_count, 2)
+        self.assertEqual(jit.prepared_pages, 1)
+        self.assertEqual(messages, [])
 
 
 class BlessModeTests(unittest.TestCase):
@@ -189,9 +259,10 @@ class BlessModeTests(unittest.TestCase):
         self.assertEqual(writes, [REGION, REGION + 8 * PAGE, REGION + 16 * PAGE])
         self.assertEqual(jit.sizes, [8 * PAGE, 8 * PAGE, 3 * PAGE])
         self.assertEqual(jit.prepared_pages, 19)
-        self.assertRegex(messages[-1], r"19 pages in [0-9.]+ s \(chunk:8, 3 writes\)$")
-        # The runner still reads the region and its time from the line.
-        record = runner.jit_record("", messages[-1])
+        self.assertRegex(messages[0], r"19 pages in [0-9.]+ s \(chunk:8, 3 writes\)$")
+        self.assertTrue(messages[1].startswith("logical writes: n=3 "))
+        # The runner still reads the region and its time from the original line.
+        record = runner.jit_record("", "\n".join(messages))
         self.assertEqual((record["region_bytes"], record["region_pages"]), (19 * PAGE, 19))
 
     def test_a_chunk_that_fails_refuses_the_whole_request(self) -> None:

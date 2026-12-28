@@ -1271,6 +1271,9 @@ final class AppModel {
     /// The device application reads it from the staged release; nothing else
     /// sets it.
     var rootAvailable = false
+    #if DEBUG
+    var debugRootFirstBoot = false
+    #endif
     /// The alert that asks before root is turned on is up (`Model+Root.swift`).
     var rootWarningShowing = false
     /// Face ID in Android: the switch, a request of Android's sensor on screen
@@ -3476,11 +3479,17 @@ final class AppModel {
             // Whether this start asks for the Magisk ramdisk. Nothing of it is
             // saved: which ramdisk a boot used is the runtime's record of that
             // boot (`SessionRecord.ramdisk`).
-            let rooted =
-                guest?.bootsRooted(
-                    mode: mode, releaseCarriesRoot: rootAvailable, withoutRootOnce: withoutRoot) ?? false
+            #if DEBUG
+            var bootGuest = guest
+            // Keep the stored choice, recovery, pause and fallback rules intact.
+            if bootRun == 0 && debugRootFirstBoot { bootGuest?.root.on = true }
+            #else
+            let bootGuest = guest
+            #endif
+            let rooted = bootGuest?.bootsRooted(
+                mode: mode, releaseCarriesRoot: rootAvailable, withoutRootOnce: withoutRoot) ?? false
             let reading = clock()
-            slowStart.begin(at: reading, kind: kind, firstBootPending: bootStartedUnfinished, rooted: rooted)
+            slowStart.begin(at: reading, kind: kind, firstBootPending: bootStartedUnfinished)
             startTimeline = StartTimeline(at: reading)
             // The record the file holds now is not the run's: the runtime rewrites it for the run, after this.
             bootRecord = BootRecordBinding(
@@ -3739,7 +3748,7 @@ final class AppModel {
     /// has run for `SlowStart.threshold`. Returns whether it just appeared.
     @discardableResult
     func updateSlowStart() -> Bool {
-        guard case .booting = phase else { return false }
+        guard case .booting = phase, !bootTracker.isReady else { return false }
         return slowStart.update(at: clock())
     }
 

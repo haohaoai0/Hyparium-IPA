@@ -83,7 +83,7 @@ public:
 	/* Clears every entry. */
 	void clear() noexcept;
 
-	/* The entry a target maps to (the index a unit's probe computes). */
+	/* The primary index a unit probes first. */
 	[[nodiscard]] static constexpr std::size_t index_of(
 		std::uint64_t target) noexcept
 	{
@@ -94,6 +94,7 @@ private:
 	/* The rows' view of the overflow state
 	 * (arm64_jit_v2_table_inspectors.hpp). */
 	friend struct IndirectTableInspector;
+	friend class ProbeShadow;
 
 	std::unique_ptr<IndirectEntry[]> entries_;
 	std::unique_ptr<UnitId[]> owners_;

@@ -100,9 +100,11 @@ std::vector<std::string> dns_stream_paths()
 void drain_pipe(UniqueDescriptor &descriptor) noexcept
 {
 	std::array<std::byte, 64> buffer{};
-	while (descriptor.get() >= 0 &&
-	       ::read(descriptor.get(), buffer.data(), buffer.size()) > 0)
-		;
+	while (descriptor.get() >= 0) {
+		const auto taken = ::read(descriptor.get(), buffer.data(), buffer.size());
+		if (taken == 0 || (taken < 0 && errno != EINTR))
+			break;
+	}
 }
 
 } // namespace

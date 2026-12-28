@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "metal_presentation.hpp"
+#if defined(UML_TRANSITION_TRACE)
+#include "transition_trace.hpp"
+#import <QuartzCore/QuartzCore.h>
+#endif
 
 #include "display_geometry.hpp"
 #include "frame_colour.hpp"
@@ -1339,11 +1343,18 @@ struct MetalPresentationState final :
                 isTenBitPixelFormat(texture.pixelFormat))
                 (void)tenBitPipelines();
             bool superseded = false;
+#if defined(UML_TRANSITION_TRACE)
+            const auto capture = transitionTrace().active();
+            std::uint64_t generation = 0;
+#endif
             {
                 std::lock_guard lock(presentationMutex);
                 superseded = latestContentGeneration >
                     presentedContentGeneration;
                 latestTexture = texture;
+#if defined(UML_TRANSITION_TRACE)
+                arrival = capture ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+#endif
                 latestSampling = *sampling;
                 latestScanout = scanout;
                 latestIsCpu = false;
@@ -1355,7 +1366,17 @@ struct MetalPresentationState final :
                 releaseTapCpuTexturesLocked();
                 ++latestContentGeneration;
                 ++latestPresentationGeneration;
+#if defined(UML_TRANSITION_TRACE)
+                generation = latestContentGeneration;
+#endif
             }
+#if defined(UML_TRANSITION_TRACE)
+            if (capture) {
+                const auto event = transportTimeline.arrival(capture, generation);
+                if (event[0])
+                    transitionTrace().add(capture, event);
+            }
+#endif
             if (superseded)
                 droppedFrames.fetch_add(1, std::memory_order_relaxed);
             if (!directPathReported.exchange(true, std::memory_order_relaxed)) {
@@ -1710,6 +1731,9 @@ struct MetalPresentationState final :
         @autoreleasepool {
             std::uint64_t contentGeneration = 0;
             std::uint64_t presentationGeneration = 0;
+#if defined(UML_TRANSITION_TRACE)
+            std::uint64_t arrived = 0;
+#endif
             std::optional<ScanoutSampling> activeSampling;
             DisplayRotation activeRotation = DisplayRotation::upright;
             bool useCpu = false;
@@ -1740,6 +1764,9 @@ struct MetalPresentationState final :
                         activeColour = frameColour(latestScanout.description);
                         tenBitAllowed = latestScanout.tenBitAllowed;
                     }
+#if defined(UML_TRANSITION_TRACE)
+                    arrived = useCpu ? 0 : arrival;
+#endif
                     cpuWidth = contentWidth;
                     cpuHeight = contentHeight;
                     activeSampling = useCpu ?
@@ -1892,6 +1919,43 @@ struct MetalPresentationState final :
                     }
                 }
                 [encoder endEncoding];
+#if defined(UML_TRANSITION_TRACE)
+                const auto token = transitionTrace().active();
+                if (token && arrived) {
+                    /* Sample three interior lines, ignoring status and navigation bars.
+                     * Only a change bit is exported. No wait for GPU completion. */
+                    auto format = sourceTexture.pixelFormat;
+                    if ((format == MTLPixelFormatBGRA8Unorm || format == MTLPixelFormatRGBA8Unorm ||
+                            format == MTLPixelFormatBGRA8Unorm_sRGB || format == MTLPixelFormatRGBA8Unorm_sRGB ||
+                            format == MTLPixelFormatBGR10A2Unorm || format == MTLPixelFormatRGB10A2Unorm) &&
+                        sourceTexture.width >= 256 && sourceTexture.height >= 8) {
+                        id<MTLBuffer> lines = [device newBufferWithLength:3072 options:MTLResourceStorageModeShared];
+                        id<MTLBlitCommandEncoder> blit = lines ? [buffer blitCommandEncoder] : nil;
+                        if (blit) {
+                            for (NSUInteger i = 0; i < 3; ++i) {
+                                [blit copyFromTexture:sourceTexture sourceSlice:0 sourceLevel:0
+                                    sourceOrigin:MTLOriginMake((sourceTexture.width - 256) * (i + 1) / 4,
+                                        sourceTexture.height * (i + 1) / 4, 0)
+                                    sourceSize:MTLSizeMake(256, 1, 1) toBuffer:lines
+                                    destinationOffset:1024 * i destinationBytesPerRow:1024
+                                    destinationBytesPerImage:1024];
+                            }
+                            [blit endEncoding];
+                            [buffer addCompletedHandler:^(id<MTLCommandBuffer> done) {
+                                if (done.status != MTLCommandBufferStatusCompleted) return;
+                                auto* pixels = static_cast<const std::uint32_t*>(lines.contents);
+                                std::uint64_t fingerprint = 0;
+                                for (unsigned i = 0; i < 768; ++i)
+                                    fingerprint = fingerprint * 65599 + pixels[i];
+                                transitionTrace().compare(token, contentGeneration, fingerprint,
+                                    clock_gettime_nsec_np(CLOCK_UPTIME_RAW));
+                            }];
+                        }
+                    }
+                    transitionTrace().add(token, {1, clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
+                        contentGeneration, arrived, static_cast<std::uint64_t>(format)});
+                }
+#endif
                 [buffer presentDrawable:drawable];
                 /* The device's Metal headers declare the drawable's presentation
                  * handler; the Simulator's do not. */
@@ -1900,6 +1964,11 @@ struct MetalPresentationState final :
                     auto shown = shared_from_this();
                     [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
                         shown->notePresented(presented.presentedTime);
+#if defined(UML_TRANSITION_TRACE)
+                        if (token && arrived)
+                            transitionTrace().add(token, {2, clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
+                                contentGeneration, static_cast<std::uint64_t>(presented.presentedTime * 1e9)});
+#endif
                     }];
                 }
 #endif
@@ -2111,6 +2180,9 @@ struct MetalPresentationState final :
     std::array<id<MTLTexture>, 2> tapCpuTexture;
     std::array<std::atomic_bool, 2> tapCpuBusy {};
     id<MTLTexture> fallbackTexture;
+#if defined(UML_TRANSITION_TRACE)
+    std::uint64_t arrival {};
+#endif
     id<MTLTexture> latestTexture;
     ScanoutSampling latestSampling;
     /* The scanout latestTexture and latestSampling came from, for a capture's

@@ -8,7 +8,9 @@ import Foundation
 /// watchdog ends the process.
 public enum StandardStreams {
     /// The variables of a harness or a diagnostic launch, which reads the output.
-    private static let harnessPrefixes = ["ANDARIUM_", "KERNARIUM_", "UML_", "DARWIN_UML_"]
+    private static let harnessPrefixes = [
+        "ANDARIUM_", "KERNARIUM_", "UML_", "DARWIN_UML_", "XCTest", "VMTEST_",
+    ]
 
     /// Whether a launch discards what it writes to a piped standard output and
     /// error. A launch that states a variable of a harness or a diagnostic run,
@@ -19,7 +21,10 @@ public enum StandardStreams {
     ) -> Bool {
         if isHosted || isiOSAppOnMac || isDeveloperBuild { return false }
         return !environment.keys.contains { name in
-            name == "XCTestConfigurationFilePath" || harnessPrefixes.contains { name.hasPrefix($0) }
+            // A forwarded setting alone does not imply that anyone drains the pipe.
+            let prefix = "DEVICECTL_CHILD_"
+            let key = name.hasPrefix(prefix) ? name.dropFirst(prefix.count) : name[...]
+            return name == "DEVICECTL_CHILD_LOG" || harnessPrefixes.contains { key.hasPrefix($0) }
         }
     }
 
