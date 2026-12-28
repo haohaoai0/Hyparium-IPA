@@ -255,3 +255,12 @@ The compensated variant advances that one request by one measured callback
 period. This is a device-specific test constant. Validate the actual pair of
 presentation intervals, the following interval and the arrival latency.
 A lower rate of one pair shape alone is insufficient evidence of smoothing.
+
+`turn_capture.py` builds three fixed foreground commands. Stop after the
+second left stroke to read the launcher frame history before it rolls over.
+The opposite stroke restores the original trajectory after inspection.
+Compare the same guarded sequence with and without a bounded scheduler
+trace. Keep both out of performance scores. Compare the last command with
+the layer clock and the host arrival interval, including clock uncertainty.
+A command boundary does not identify touch dispatch. Zero denotes an
+unavailable render thread. Keep raw scheduler traces private.
