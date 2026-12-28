@@ -264,3 +264,19 @@ trace. Keep both out of performance scores. Compare the last command with
 the layer clock and the host arrival interval, including clock uncertainty.
 A command boundary does not identify touch dispatch. Zero denotes an
 unavailable render thread. Keep raw scheduler traces private.
+
+`NativeStroke.swift` and `NativeStrokeCommand.swift.inc` implement an opt-in
+foreground diagnostic through the existing virtual touchscreen. Check the
+launcher before every stroke. Keep the same 850 ms path, absolute deadlines,
+endpoints and final release. Compare forwarding a logical 120 Hz stream
+with retaining one position per pair. On a missed deadline advance to the
+newest eligible position. Cancel an incomplete contact on interruption.
+No runtime coordinates, general touch API or persistent setting are exposed.
+Compile the trajectory with `NativeStrokeCheck.swift` to check the replay.
+
+`native_input.py` reports actual forwarded samples and counts skipped ticks.
+Pair whole blocks in both orders. Include only adjacent generations within
+each active stroke. The first sampled scanline change after contact is a
+proxy, not a dispatch timestamp or a guarantee of visual response. Report
+missing changes. Never compare the native sweep score directly with the
+guest shell benchmark or attribute an unrelated launch to this selector.
