@@ -3,9 +3,6 @@
 #include "native_address_space.hpp"
 #include "native_window_test_support.hpp"
 #include "require.hpp"
-#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
-#include "platform/sync_trial.hpp"
-#endif
 #include "scratch_backing.hpp"
 #include "uml_darwin_memory.h"
 
@@ -163,81 +160,6 @@ void check_wrap()
 	cache.remember(host_page, host_page_shift);
 	require(cache.contains(host_page, host_page_shift), "wrapped epoch was unusable");
 }
-
-#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
-void check_secondary()
-{
-	auto &trial = uml::platform::syncTrial;
-	std::atomic_bool running{false};
-	require(!trial.start(true, running) && !trial.current());
-	running.store(true);
-	const auto base = trial.start(false, running);
-	require(base && !trial.paired() && !trial.start(true, running));
-	auto *old = trial.current();
-	trial.stop("direct");
-	const auto paired = trial.start(true, running);
-	require(paired && paired != base && trial.paired());
-	trial.stop("timeout", base);
-	old->local().slow.fetch_add(1);
-	require(trial.paired() && trial.current()->local().slow.load() == 0);
-	trial.stop("direct");
-	require(!trial.current());
-
-	uml::memory::NativeDirectSyncCache<2> cache;
-	constexpr unsigned shift = 14;
-	constexpr std::uintptr_t page = std::uintptr_t{1} << shift;
-	constexpr auto stride = 4096 * page;
-	constexpr auto first = page;
-	constexpr auto second = first + stride;
-	constexpr auto third = second + stride;
-	require(!cache.contains_secondary(0, shift));
-	require(!cache.contains_secondary(std::uintptr_t{1} << 48, shift));
-	cache.remember(first, shift);
-	cache.remember(second, shift);
-	require(cache.contains(second, shift) && !cache.contains(first, shift));
-	require(!cache.contains_secondary(first, shift),
-		"a primary-only replacement populated the second way");
-
-	cache.remember(first, shift, true);
-	require(cache.contains(first, shift) && !cache.contains(second, shift));
-	require(cache.contains_secondary(second, shift) &&
-		!cache.contains_secondary(first, shift));
-	cache.remember(first, shift, true);
-	require(cache.contains_secondary(second, shift),
-		"remembering the same slot displaced a distinct verdict");
-	cache.remember(third, shift, true);
-	require(cache.contains(third, shift) && !cache.contains(first, shift));
-	require(cache.contains_secondary(first, shift) &&
-		!cache.contains_secondary(second, shift),
-		"the second way did not replace the oldest collision");
-	cache.remember(2 * page, shift, true);
-	cache.remember(2 * page + stride, shift, true);
-	require(cache.contains_secondary(2 * page, shift) &&
-		cache.contains_secondary(first, shift),
-		"an unrelated collision disturbed the second way");
-
-	for (int epoch = 1; epoch <= 4; ++epoch) {
-		cache.advance();
-		require(!cache.contains(third, shift) &&
-			!cache.contains_secondary(first, shift),
-			"a collision survived invalidation or epoch tag reuse");
-		if (epoch == 1) {
-			cache.remember(2 * page, shift, true);
-			require(!cache.contains_secondary(2 * page + stride, shift),
-				"an old primary was promoted into a new epoch");
-			cache.remember(2 * page + stride, shift, true);
-			require(cache.contains_secondary(2 * page, shift));
-			require(!cache.contains_secondary(
-				(std::uintptr_t{1} << 48) + 2 * page, shift),
-				"an ineligible address aliased an epoch bit");
-		}
-	}
-	cache.remember(first, shift, true);
-	cache.remember(second, shift, true);
-	require(cache.contains(second, shift) && cache.contains_secondary(first, shift),
-		"the second way was unusable after epoch wrap");
-}
-#endif
 
 void check_ranges()
 {
@@ -402,9 +324,6 @@ int main(int argc, char **argv)
 	const std::string_view test{argv[1]};
 	if (test == "wrap") {
 		check_wrap();
-#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
-		check_secondary();
-#endif
 		return 0;
 	}
 

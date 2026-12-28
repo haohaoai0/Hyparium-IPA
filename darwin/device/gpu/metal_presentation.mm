@@ -3,12 +3,6 @@
 #include "metal_presentation.hpp"
 #if defined(UML_TRANSITION_TRACE)
 #include "transition_trace.hpp"
-#if defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
-#include "transport_trial.hpp"
-#endif
-#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
-#include "delivery_trial.hpp"
-#endif
 #import <QuartzCore/QuartzCore.h>
 #endif
 
@@ -470,7 +464,7 @@ struct MetalPresentationState final :
                 return PresentOutcome::unsupported;
             }
             bool superseded = false;
-#if defined(UML_TRANSITION_TRACE) && defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+#if defined(UML_TRANSITION_TRACE)
             const auto capture = transitionTrace().active();
             std::uint64_t generation = 0;
 #endif
@@ -480,7 +474,7 @@ struct MetalPresentationState final :
                     presentedContentGeneration;
                 latestTexture = texture;
 #if defined(UML_TRANSITION_TRACE)
-                arrival = (transitionTrace().active() || transitionTrace().adaptive()) ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+                arrival = capture ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
 #endif
                 latestSampling = *sampling;
                 latestIsCpu = false;
@@ -491,11 +485,11 @@ struct MetalPresentationState final :
                 fallbackTexture = nil;
                 ++latestContentGeneration;
                 ++latestPresentationGeneration;
-#if defined(UML_TRANSITION_TRACE) && defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+#if defined(UML_TRANSITION_TRACE)
                 generation = latestContentGeneration;
 #endif
             }
-#if defined(UML_TRANSITION_TRACE) && defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL
+#if defined(UML_TRANSITION_TRACE)
             if (capture) {
                 const auto event = transportTimeline.arrival(capture, generation);
                 if (event[0])
@@ -748,16 +742,6 @@ struct MetalPresentationState final :
                 [encoder endEncoding];
 #if defined(UML_TRANSITION_TRACE)
                 const auto token = transitionTrace().active();
-#if defined(UML_SUSTAINED_CADENCE) && UML_SUSTAINED_CADENCE
-                const auto request = transitionTrace().adaptiveRequest();
-                const bool dynamic = request != 0;
-                const bool limit = dynamic ? cadence.limit(contentGeneration, arrived, request) :
-                    transitionTrace().spaced(useCpu);
-#else
-                const bool dynamic = transitionTrace().adaptive();
-                const bool limit = dynamic ? cadence.limit(contentGeneration, arrived) :
-                    transitionTrace().spaced(useCpu);
-#endif
                 if (token && arrived) {
                     /* Sample three interior lines, ignoring status and navigation bars.
                      * Only a change bit is exported. No wait for GPU completion. */
@@ -778,12 +762,6 @@ struct MetalPresentationState final :
                                     destinationBytesPerImage:1024];
                             }
                             [blit endEncoding];
-#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
-                            const auto arms = deliveryTrial.arms();
-                            const auto ticks = deliveryTrial.ticks();
-#else
-                            constexpr std::uint64_t arms = 0, ticks = 0;
-#endif
                             [buffer addCompletedHandler:^(id<MTLCommandBuffer> done) {
                                 if (done.status != MTLCommandBufferStatusCompleted) return;
                                 auto* pixels = static_cast<const std::uint32_t*>(lines.contents);
@@ -791,44 +769,26 @@ struct MetalPresentationState final :
                                 for (unsigned i = 0; i < 768; ++i)
                                     fingerprint = fingerprint * 65599 + pixels[i];
                                 transitionTrace().compare(token, contentGeneration, fingerprint,
-                                    clock_gettime_nsec_np(CLOCK_UPTIME_RAW), arms, ticks);
+                                    clock_gettime_nsec_np(CLOCK_UPTIME_RAW));
                             }];
                         }
                     }
                     transitionTrace().add(token, {1, clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
-                        contentGeneration, arrived, static_cast<std::uint64_t>(format), limit ? 1ULL : 0ULL});
+                        contentGeneration, arrived, static_cast<std::uint64_t>(format)});
                 }
 #endif
-#if defined(UML_TRANSITION_TRACE)
-                if (limit)
-                    [buffer presentDrawable:drawable afterMinimumDuration:0.012];
-                else
-#endif
-                    [buffer presentDrawable:drawable];
+                [buffer presentDrawable:drawable];
                 /* The device's Metal headers declare the drawable's presentation
                  * handler; the Simulator's do not. */
 #if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
                 if (frameStatisticsInterval() > 0.0) {
                     auto shown = shared_from_this();
-#if defined(UML_TRANSITION_TRACE) && defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
-                    /* The existing counter also counts overlap with a frame
-                     * already submitted. This snapshot is not a second drop. */
-                    const auto overlaps = token && arrived ?
-                        droppedFrames.load(std::memory_order_relaxed) : 0;
-                    const auto wait = static_cast<std::uint64_t>(acquireSeconds * 1e9);
-#endif
                     [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
                         shown->notePresented(presented.presentedTime);
 #if defined(UML_TRANSITION_TRACE)
-                        if (dynamic && presented.presentedTime > 0.0)
-                            shown->cadence.presented(contentGeneration);
                         if (token && arrived)
                             transitionTrace().add(token, {2, clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
-                                contentGeneration, static_cast<std::uint64_t>(presented.presentedTime * 1e9),
-#if defined(UML_DELIVERY_TRIAL) && UML_DELIVERY_TRIAL
-                                overlaps, wait,
-#endif
-                            });
+                                contentGeneration, static_cast<std::uint64_t>(presented.presentedTime * 1e9)});
 #endif
                     }];
                 }
@@ -1002,13 +962,6 @@ struct MetalPresentationState final :
     id<MTLTexture> fallbackTexture;
 #if defined(UML_TRANSITION_TRACE)
     std::uint64_t arrival {};
-#if defined(UML_SUSTAINED_CADENCE) && UML_SUSTAINED_CADENCE
-    SustainedCadence cadence;
-#elif defined(UML_ONE_SHOT_CADENCE) && UML_ONE_SHOT_CADENCE
-    OneShotCadence cadence;
-#else
-    FrameCadence cadence;
-#endif
 #endif
     id<MTLTexture> latestTexture;
     ScanoutSampling latestSampling;

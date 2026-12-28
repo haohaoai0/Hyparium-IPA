@@ -61,12 +61,14 @@ void UnitBuilder::reserve_entry_test() noexcept
 		emit(encode::nop);
 }
 
-#if !defined(UML_JIT_INLINE_EMIT) || !UML_JIT_INLINE_EMIT
 void UnitBuilder::emit(std::uint32_t word) noexcept
 {
-	append_word(word);
+	if (count_ >= word_limit_) {
+		exhaust();
+		return;
+	}
+	words_[count_++] = word;
 }
-#endif
 
 void UnitBuilder::load_constant(unsigned host, std::uint64_t value) noexcept
 {

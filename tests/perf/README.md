@@ -132,13 +132,6 @@ The optional scheduler window records per-carrier CPU time, sampled run state
 and the host wait word. A runnable state alone does not establish CPU denial.
 Keep these measurements separate from uninstrumented scores.
 
-With the foreground harness, the optional A64 fetch trial selects a read width
-for new scans. Wait for the scanner to acknowledge it after warm-up. Compare
-differences in the same width's cumulative counters across a measured block.
-Keep the original unit length throughout. Run GPU fence polling and display
-refresh trials separately with single-word fetches and verify the return to
-direct presentation after each trial.
-
 [`gesture_profiles.py`](gesture_profiles.py) derives two diagnostic variants
 from the pinned launcher swipe loop. Both directions use matching foreground
 guards. The spaced variant pauses before the guard at every reversal. Compare
@@ -170,113 +163,28 @@ foreground sample with process events and CPU totals by thread category.
 the affected deltas. Equal counts can hide replacement of a worker. Group
 times overlap process counters. Use endpoint states as snapshots only.
 
-[`GateEntryTrial.inc`](GateEntryTrial.inc) is an isolated admission experiment.
-Both arms sample interrupts before entering the execution gate and leave
-the gate's retirement checks intact. Only the second arm defers the outer
-retirement check to admission. Compare entry counts, failures, CPU cost
-and presentation times. Never combine it with the direct mapping trial.
-
-`GpuChainTrial.hpp.inc` collects aggregate control-queue costs inside explicit
-foreground windows. Observe direct delivery with preallocation disabled first.
-Count completed descriptor chains and vector capacity changes separately.
-Deferred fence lifetime includes time between polls. It can overlap other work
-and must not be added to synchronous command time or interpreted as GPU time.
-
-`GpuChainReserve.inc` isolates initial vector capacity on the GPU control
-queue. Both arms count growth under the same window token. Include the
-initial reserve in allocation counts and timing. Keep descriptor validation,
-chain limits, cursor queues, fence polling and rendering unchanged. Require
-both orders to improve frame delivery before using a capacity hint by default.
-
-`MetalPhaseTrial.hpp.inc` observes a display-link target only during sustained
-capture. Measure actual presentation relative to the target. Keep missing
-presentation times out of the denominator and retain both signed and absolute
-errors. Compare the same eligibility rules in both arms. A targeted window
-with zero timed presentations is observational. Inspect short gestures,
-large misses and warm launches separately before changing direct delivery.
-
-`BatchEligibility.inc` recognizes page-aligned, ordered, disjoint ranges.
-Only a multi-page plan satisfying all three conditions may omit the temporary
-index. Preserve insertion order, fault behavior and sparse scans. In a warm
-launch window, primary counts successful batches, secondary counts eligible
-batches and slow counts planned page nodes in eligible batches. Include
-successful no-op batches. These are system-wide counts. Pair launches by
-position and compare first-frame intervals before attributing a change.
-
-`IrqWindow.inc` and `IrqConsole.inc` pair a foreground observation with an
-isolated experimental guest. Serialize management requests off the UI thread.
-The guest owns expiry and restores its original takeover budget independently.
-Keep direct presentation active. Accept only a matching start and numbered
-stop receipt. Count notification to next dispatch separately from notification
-to next GPU queue read. These observations can straddle different events.
-An observer finishing after close may be omitted. Neither series identifies
-individual fences. Require evidence of delayed dispatch and graphics overlap
-before reducing the threshold in any window.
-
-`MetalSlots.hpp.inc` keeps direct presentation in both observation windows.
-Sample the command buffer commit separately from submission. Confirm a
-display-link target against the next callback timestamp, then compare actual
-presentation times against observed slots. Break the segment on clock gaps
-and report unmatched frames. A match identifies temporal alignment only.
-Count consecutive generations whose arrivals are less than 20 ms apart
-separately from all adjacent presentations. Use a fresh capture for every
-window and reject stale callbacks.
-
 `presentation_pairs.py` measures the frequency of an observed long interval
 with a short neighbor on either side. Pass the measured callback period and
 an explicit tolerance. Report sensitivity to the tolerance and exclude centers
 without both neighbors from the paired denominator. Keep matches separate
 from direct timestamp joins. Intervals alone do not identify display slots.
 
-`PresentationFloor.hpp` tests a single minimum duration during sustained
-direct presentation at a guest rate of 60 Hz. Both selectors use the same
-predictor, with a two-frame cooldown. The display floor is requested only
-in the treatment. Each stop receipt includes the corresponding generations
-as a bit map, four frames per hexadecimal digit, earliest generation in the
-low bit. Keep these separate from the legacy duration flag in the trace.
-
-Build `PresentationFloorCheck.cpp` as a standalone C++20 replay with assertions
-enabled. Run without arguments for ticket and lifecycle checks. With
-`--replay`, feed submission and presentation callback events in chronological
-order for one capture. Each line has the event letter, generation, arrival
-and submission timestamps for S or presented timestamp and zero for P, in
-nanoseconds. It prints selected generations. Callback timing approximates
-when the predictor received the presentation. Report counts per capture,
-including missing timestamps and later intervals, at fixed vCPU count.
-
-The absolute-time variant retains the same detector. Request a single target
-16.45 ms after the previous presentation. When that callback is outstanding,
-estimate the previous timestamp from the earlier generation plus 20.8415 ms.
-Reject incompatible media and host clocks. Neither measured nor estimated
-anchors advance a chain of scheduled frames. Compare against a fresh direct
-control, including subsequent intervals and arrival-to-presentation latency.
-
-The compensated variant advances that one request by one measured callback
-period. This is a device-specific test constant. Validate the actual pair of
-presentation intervals, the following interval and the arrival latency.
-A lower rate of one pair shape alone is insufficient evidence of smoothing.
-
 `turn_capture.py` builds three fixed foreground commands. Stop after the
 second left stroke to read the launcher frame history before it rolls over.
 The opposite stroke restores the original trajectory after inspection.
+For a within-sequence comparison, start recording before the first stroke
+and keep the same foreground guard at both reversals. Direction and order
+remain confounded. Check trace coverage separately for each interval.
 Compare the same guarded sequence with and without a bounded scheduler
 trace. Keep both out of performance scores. Compare the last command with
 the layer clock and the host arrival interval, including clock uncertainty.
 A command boundary does not identify touch dispatch. Zero denotes an
 unavailable render thread. Keep raw scheduler traces private.
 
-`NativeStroke.swift` and `NativeStrokeCommand.swift.inc` implement an opt-in
-foreground diagnostic through the existing virtual touchscreen. Check the
-launcher before every stroke. Keep the same 850 ms path, absolute deadlines,
-endpoints and final release. Compare forwarding a logical 120 Hz stream
-with retaining one position per pair. On a missed deadline advance to the
-newest eligible position. Cancel an incomplete contact on interruption.
-No runtime coordinates, general touch API or persistent setting are exposed.
-Compile the trajectory with `NativeStrokeCheck.swift` to check the replay.
-
-`native_input.py` reports actual forwarded samples and counts skipped ticks.
+For archived fixed trajectories, `native_input.py` reports forwarded samples
+and counts skipped ticks.
 Pair whole blocks in both orders. Include only adjacent generations within
 each active stroke. The first sampled scanline change after contact is a
 proxy, not a dispatch timestamp or a guarantee of visual response. Report
 missing changes. Never compare the native sweep score directly with the
-guest shell benchmark or attribute an unrelated launch to this selector.
+guest shell benchmark or associate unrelated launches with it.

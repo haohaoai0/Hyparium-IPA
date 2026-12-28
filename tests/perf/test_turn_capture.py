@@ -25,6 +25,20 @@ RETURN 4.51"""
 
 
 class TurnTest(unittest.TestCase):
+    def test_same_guard_before_both_turns(self):
+        ops = commands(REFERENCE, GUARD, PROFILE, both_turns=True)
+        self.assertIn("duration_ms: 3450", ops["turnTrace"])
+        for name in ("turnTrace", "turnPlain"):
+            text = ops[name]
+            subprocess.run(["sh", "-n"], input=text, text=True, check=True)
+            self.assertEqual(text.count("sleep 0.40"), 1)
+            self.assertLess(text.index("sleep 0.40"), text.index("input touchscreen"))
+            self.assertEqual(text.count("input touchscreen"), 3)
+            self.assertEqual(text.count("echo RETURN"), 3)
+            for field in text.split("input touchscreen")[:-1]:
+                self.assertIn(GUARD, field)
+        self.assertEqual(ops["turnBack"], commands(REFERENCE, GUARD, PROFILE)["turnBack"])
+
     def test_fixed(self):
         ops = commands(REFERENCE, GUARD, PROFILE)
         for key, op in ops.items():

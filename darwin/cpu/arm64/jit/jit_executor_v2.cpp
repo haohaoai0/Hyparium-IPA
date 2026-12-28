@@ -6,9 +6,6 @@
 // saved words, replaced and cleared with the cache) but has no link record:
 // the units are linked to each other by v2's own table (v2/v2_links.hpp).
 
-#if defined(UML_BATCH_TIMES)
-#include "platform/compile_activity.hpp"
-#endif
 #include "jit_exclusive_run.hpp"
 #include "jit_executor_internal.hpp"
 #include "jit_semantic_memory.hpp"
@@ -199,9 +196,6 @@ JitExecutor::Implementation::compile_v2_block(
   auto length = span.length;
   if (length == 0)
     return {.status = V2Status::fetch_fault};
-#if defined(UML_BATCH_TIMES)
-  uml::platform::CompileSample activity(key, fetched.first(length));
-#endif
   if (span.decoder_miss)
     note_v2_status(V2Status::decoder_miss);
 #if UML_JIT_MEASUREMENT
@@ -935,7 +929,15 @@ JitExecutor::Implementation::v2_tracked_unit(
     /* The words the plain unit was compiled from, read again: the unit is
      * the tracked lowering of the superblock at this PC. */
     std::array<std::uint32_t, maximum_block_instructions> instructions{};
-    const auto count = fetch_v2_words(cpu.pc, instructions, memory);
+    const auto count = fetch_superblock_words(
+        cpu.pc, instructions,
+        [&](std::uint64_t address, std::uint32_t &word) {
+          std::array<std::byte, sizeof(std::uint32_t)> encoded{};
+          if (!memory.fetch(address, encoded))
+            return false;
+          std::memcpy(&word, encoded.data(), encoded.size());
+          return true;
+        });
     if (count == 0)
       return {.status = V2Status::fetch_fault};
 #if UML_JIT_MEASUREMENT

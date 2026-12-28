@@ -36,49 +36,27 @@ class NativeDirectSyncCache final {
 	static_assert(EpochBits > 0 && EpochBits <= 28);
 	static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 	static constexpr auto epoch_mask = (std::uint64_t{1} << EpochBits) - 1;
-	static constexpr unsigned epoch_shift = 36;
 	static constexpr std::size_t entries = 4096;
 
 public:
 	void advance() noexcept
 	{
 		const auto next = epoch_.load(std::memory_order_relaxed) + 1;
-		if ((next & epoch_mask) == 0) {
+		if ((next & epoch_mask) == 0)
 			for (auto &entry : slots_)
 				entry.store(0, std::memory_order_relaxed);
-#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
-			for (auto &entry : secondary_)
-				entry.store(0, std::memory_order_relaxed);
-#endif
-		}
 		/* Publish the cleared table before reusing a tag. Acquire ordering
 		 * keeps the subsequent slot changes after invalidation. */
 		epoch_.fetch_add(1, std::memory_order_acq_rel);
 	}
 
-#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
-	void remember(std::uintptr_t slot, unsigned host_page_shift,
-		bool paired = false) noexcept
-#else
 	void remember(std::uintptr_t slot, unsigned host_page_shift) noexcept
-#endif
 	{
 		if (!eligible(slot))
 			return;
 		const auto epoch = epoch_.load(std::memory_order_relaxed);
-		const auto index = (slot >> host_page_shift) % entries;
-		const auto current = word(slot, epoch);
-#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
-		/* Keep the last distinct verdict displaced in this epoch. Writers
-		 * hold the slot mutex, so the prior entry is stable here. */
-		if (paired) {
-			const auto previous = slots_[index].load(std::memory_order_relaxed);
-			if (previous != 0 && previous != current &&
-			    (previous >> epoch_shift) == (epoch & epoch_mask))
-				secondary_[index].store(previous, std::memory_order_release);
-		}
-#endif
-		slots_[index].store(current, std::memory_order_release);
+		slots_[(slot >> host_page_shift) % entries].store(word(slot, epoch),
+			std::memory_order_release);
 	}
 
 	[[nodiscard]] bool contains(std::uintptr_t slot,
@@ -95,20 +73,6 @@ public:
 			epoch_.load(std::memory_order_acquire) == epoch;
 	}
 
-#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
-	[[nodiscard]] bool contains_secondary(std::uintptr_t slot,
-		unsigned host_page_shift) const noexcept
-	{
-		if (!eligible(slot))
-			return false;
-		const auto epoch = epoch_.load(std::memory_order_acquire);
-		const auto entry = secondary_[(slot >> host_page_shift) % entries].load(
-			std::memory_order_acquire);
-		return entry == word(slot, epoch) &&
-			epoch_.load(std::memory_order_acquire) == epoch;
-	}
-#endif
-
 private:
 	[[nodiscard]] static bool eligible(std::uintptr_t slot) noexcept
 	{
@@ -118,14 +82,11 @@ private:
 	[[nodiscard]] static std::uint64_t word(std::uintptr_t slot,
 		std::uint64_t epoch) noexcept
 	{
-		return (slot >> 12) | ((epoch & epoch_mask) << epoch_shift);
+		return (slot >> 12) | ((epoch & epoch_mask) << 36);
 	}
 
 	std::atomic<std::uint64_t> epoch_{};
 	std::array<std::atomic<std::uint64_t>, entries> slots_{};
-#if defined(UML_SYNC_TRIAL) && UML_SYNC_TRIAL
-	std::array<std::atomic<std::uint64_t>, entries> secondary_{};
-#endif
 };
 
 /* Every native index is keyed by a host page or slot address, and takes its

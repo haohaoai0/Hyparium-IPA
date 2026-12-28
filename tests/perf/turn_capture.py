@@ -4,7 +4,7 @@
 import re
 
 
-def commands(reference, guard, trace):
+def commands(reference, guard, trace, *, both_turns=False):
     """Reuse the guarded long strokes and the bounded scheduler profile."""
     strokes = re.findall(r"^    input touchscreen swipe (.*) \|\| exit 32$", reference, re.M)
     if (len(strokes) != 2 or not all(re.fullmatch(r"(?:[0-9]+ ){4}850", s) for s in strokes)
@@ -35,6 +35,14 @@ echo "ROLES $p $a $s ${r:-0}"
                 + " || exit 32\necho RETURN" + stamp)
 
     setup = guard + roles + stroke(0)
+    if both_turns:
+        # Move the recorder warm-up ahead of all three strokes. Both
+        # reversals now have the same focus check and no inserted delay.
+        start = start.replace("duration_ms: 2300", "duration_ms: 3450")
+        sequence = "sleep 0.40\n" + stroke(0) + stroke(1) + stroke(0) + guard
+        return {"turnPlain": guard + roles + sequence + "true",
+                "turnTrace": guard + roles + start + sequence + finish,
+                "turnBack": stroke(1) + guard + "true"}
     # The final left is immediately preceded by the same right in both arms.
     pair = "sleep 0.40\n" + stroke(1) + stroke(0) + guard
     return {"turnPlain": setup + pair + "true",

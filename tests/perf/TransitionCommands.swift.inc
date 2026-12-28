@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
                 // Inserted only into the bounded, foreground Debug harness.
-                if ["frames", "schedule", "drain", "direct", "spacing", "calibrate"].contains(op) {
+                if ["frames", "schedule", "drain", "calibrate"].contains(op) {
                     guard self.active, UIApplication.shared.applicationState == .active else { return }
                     var data = Data(("OK " + op + "\n").utf8)
                     do {
@@ -20,9 +20,7 @@
                             NotificationCenter.default.post(name: Notification.Name("HostTransitionCapture"), object: events)
                             data.append((events as Data).base64EncodedData())
                         } else {
-                            let policy = op == "direct" || op == "spacing"
-                            let name = policy ? "HostTransitionDuration" : "HostTransitionCapture"
-                            NotificationCenter.default.post(name: Notification.Name(name), object: op)
+                            NotificationCenter.default.post(name: Notification.Name("HostTransitionCapture"), object: op)
                         }
                         try data.write(to: response, options: .atomic)
                     } catch { return }

@@ -9,82 +9,49 @@
 
 namespace uml::gpu {
 
-/* One producer per display. Presentation callbacks can arrive late or out
- * of order. A burst starts with a direct frame after any long arrival gap. */
-class FrameCadence final {
+/* One transport thread runs the control queue and calls present() inline.
+ * A retry leaves that queue's head in place, but the request ID is new on
+ * every attempt. Count the span from its first blocked flush to admission,
+ * including any intervening scheduling delay. All contexts contribute to
+ * the submit totals. Neither span measures hardware GPU execution. */
+class TransportTimeline final {
     using Word = std::uint64_t;
-    Word previous_ {}, arrival_ {};
-    std::atomic<Word> shown_ {};
+    Word token_ {}, blocked_ {}, flush_ {}, admitted_ {}, submits_ {}, duration_ {};
 
 public:
-    bool limit(Word frame, Word arrival)
+    void begin(Word token, bool flush, bool blocked, Word now) noexcept
     {
-        const bool busy = frame > previous_ && arrival_ && arrival > arrival_ &&
-            arrival - arrival_ < 29'000'000 && shown_.load(std::memory_order_relaxed) < previous_;
-        previous_ = frame;
-        arrival_ = arrival;
-        return busy;
-    }
-
-    void presented(Word frame)
-    {
-        Word last = shown_.load(std::memory_order_relaxed);
-        while (last < frame && !shown_.compare_exchange_weak(last, frame, std::memory_order_relaxed)) {}
-    }
-};
-
-/* A paced frame can itself delay its presentation callback. Always submit
- * the next frame directly, but keep tracking its arrival and callback. */
-class OneShotCadence final {
-    using Word = std::uint64_t;
-    FrameCadence cadence_;
-    bool limited_ {};
-
-public:
-    bool limit(Word frame, Word arrival, bool allowed = true)
-    {
-        const bool busy = cadence_.limit(frame, arrival);
-        limited_ = allowed && busy && !limited_;
-        return limited_;
-    }
-
-    void presented(Word frame) { cadence_.presented(frame); }
-};
-
-/* Presentation sees no guest input events. Use a dense, uninterrupted
- * stream as a proxy: two seconds of activity and at least 96 preceding
- * submissions in the last two seconds. A long animation can also qualify. */
-class SustainedCadence final {
-    using Word = std::uint64_t;
-    static constexpr Word window = 2'000'000'000;
-    static constexpr Word pause = 200'000'000;
-    OneShotCadence cadence_;
-    std::array<Word, 96> arrivals_ {};
-    Word first_ {}, last_ {}, previous_ {}, samples_ {};
-    unsigned request_ {};
-
-public:
-    bool limit(Word frame, Word arrival, unsigned request)
-    {
-        if (!request || !arrival || frame <= previous_ || arrival <= last_) {
-            last_ = previous_ = 0;
-            return cadence_.limit(frame, 0, false);
+        if (token != token_) {
+            *this = {};
+            token_ = token;
         }
-        if (request != request_ || !last_ || arrival - last_ >= pause) {
-            request_ = request;
-            first_ = arrival;
-            samples_ = 0;
+        flush_ = 0;
+        if (!token || !flush) {
+            blocked_ = 0;
+            return;
         }
-        auto& oldest = arrivals_[samples_ % arrivals_.size()];
-        const bool dense = samples_ >= arrivals_.size() &&
-            arrival - first_ >= window && arrival - oldest <= window;
-        oldest = last_ = arrival;
-        previous_ = frame;
-        ++samples_;
-        return cadence_.limit(frame, arrival, dense);
+        if (blocked) {
+            if (!blocked_)
+                blocked_ = now;
+            return;
+        }
+        flush_ = blocked_ ? blocked_ : now;
+        admitted_ = now;
+        blocked_ = 0;
     }
 
-    void presented(Word frame) { cadence_.presented(frame); }
+    void submitted(Word duration) noexcept
+    {
+        ++submits_;
+        duration_ += duration;
+    }
+
+    [[nodiscard]] std::array<Word, 6> arrival(Word token, Word generation) const noexcept
+    {
+        if (!token || token_ != token || !flush_)
+            return {};
+        return {7, flush_, generation, admitted_ - flush_, submits_, duration_};
+    }
 };
 
 /* A short diagnostic window. Never retain images, thread names or addresses.
@@ -93,43 +60,6 @@ class TransitionTrace final {
 public:
     using Word = std::uint64_t;
     using Event = std::array<Word, 6>;
-
-    void setMinimumDuration(bool requested, unsigned rate)
-    {
-        mode_.store(requested && rate == 60 ? 1 : 0);
-    }
-
-    void setAdaptive(unsigned rate)
-    {
-#if defined(UML_SUSTAINED_CADENCE) && UML_SUSTAINED_CADENCE
-        // Distinguish requests even if direct mode drew no intervening frame.
-        // Keep the low two bits equal to 2 across unsigned wraparound.
-        static std::atomic<unsigned> next {2};
-        mode_.store(rate == 60 ? next.fetch_add(4, std::memory_order_relaxed) : 0);
-#else
-        mode_.store(rate == 60 ? 2 : 0);
-#endif
-    }
-
-    unsigned adaptiveRequest() const
-    {
-        const unsigned mode = mode_.load(std::memory_order_relaxed);
-        return mode >= 2 ? mode : 0;
-    }
-
-    bool adaptive() const
-    {
-#if defined(UML_SUSTAINED_CADENCE) && UML_SUSTAINED_CADENCE
-        return adaptiveRequest() != 0;
-#else
-        return mode_.load(std::memory_order_relaxed) == 2;
-#endif
-    }
-
-    bool spaced(bool fallback) const
-    {
-        return !fallback && mode_.load(std::memory_order_relaxed) == 1;
-    }
 
     Word begin()
     {
@@ -153,8 +83,7 @@ public:
 
     /* A sparse comparison in GPU completion order. A fresh baseline is
      * unknown, and the fingerprint itself never leaves the process. */
-    void compare(Word token, Word frame, Word fingerprint, Word now,
-        Word arms = 0, Word ticks = 0)
+    void compare(Word token, Word frame, Word fingerprint, Word now)
     {
         Word change = 2;
         {
@@ -164,7 +93,7 @@ public:
             previous_ = fingerprint;
             known_ = true;
         }
-        add(token, {3, now, frame, change, arms, ticks});
+        add(token, {3, now, frame, change});
     }
 
     template <class Export>
@@ -176,7 +105,6 @@ public:
     }
 
 private:
-    std::atomic<unsigned> mode_ {};
     std::mutex lock_;
     std::atomic<Word> active_ {};
     Word serial_ {}, overflow_ {}, previous_ {};
@@ -185,7 +113,9 @@ private:
     std::array<Event, 32768> events_;
 };
 
-#if defined(UML_TRANSITION_TRACE) || (defined(UML_TRANSPORT_TRIAL) && UML_TRANSPORT_TRIAL)
+#if defined(UML_TRANSITION_TRACE)
+inline constinit thread_local TransportTimeline transportTimeline;
+
 inline TransitionTrace& transitionTrace()
 {
     static auto* trace = new TransitionTrace;

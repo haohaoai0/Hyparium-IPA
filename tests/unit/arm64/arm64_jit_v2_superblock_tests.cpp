@@ -11,15 +11,6 @@
 
 #include "cpu/arm64/jit/v2/v2_runtime.hpp"
 
-#if defined(UML_JIT_FETCH_TRIAL)
-#include "platform/fetch_trial.hpp"
-#endif
-
-#if defined(UML_JIT_UNIT_TRIAL)
-#include "platform/unit_trial.hpp"
-#include "cpu/arm64/jit/v2/v2_compiler.hpp"
-#endif
-
 #include <algorithm>
 #include <atomic>
 #include <charconv>
@@ -214,43 +205,6 @@ void put_landing(std::vector<std::uint32_t> &words, std::size_t pad,
 	words[pad + 1] = svc;
 }
 
-#if defined(UML_JIT_FETCH_TRIAL)
-/* A warm translation survives selection. Only a fresh fetch can acknowledge
- * it, including after an invalidation of the guest's code. */
-void changing_fetch_width_keeps_warm_units()
-{
-	auto &trial = uml::platform::fetchTrial;
-	auto executor = make_executor();
-	const std::vector<std::uint32_t> words{add_imm(0, 0, 1), svc};
-	Machine machine{next_generation++, words};
-	const auto execute = [&](unsigned sum) {
-		auto cpu = looping_state();
-		const auto result = run(executor, machine, cpu);
-		require(result.event == Event::system_call && result.executed == 2);
-		require(result.cpu.registers[0] == sum);
-	};
-	trial.select(false);
-	execute(1);
-	require(trial.confirmedWidth() == 1);
-	trial.select(true);
-	const auto before = trial.snapshot(true);
-	execute(1);
-	require(trial.confirmedWidth() == 0);
-	require(trial.snapshot(true).calls == before.calls);
-	change_code(machine.generation(), code_base, add_imm(0, 0, 3));
-	execute(3);
-	require(trial.confirmedWidth() == 16);
-	const auto after = trial.snapshot(true);
-	require(after.calls == before.calls + 1 && after.words == before.words + 2);
-	trial.select(false);
-	execute(3);
-	require(trial.confirmedWidth() == 0);
-	change_code(machine.generation(), code_base, add_imm(0, 0, 5));
-	execute(5);
-	require(trial.confirmedWidth() == 1);
-}
-#endif
-
 /* A unit that goes on past conditional branches that are not taken runs its
  * words in one unit and retires each of them. */
 void a_superblock_runs_past_conditionals_that_are_not_taken()
@@ -303,28 +257,6 @@ void a_superblock_ends_after_its_sixth_conditional()
 	require(result.v2.executed == 15);
 	require_v2_ran(result.v2, 15);
 	require(result.v2.v2_counts.units == 2);
-#if defined(UML_JIT_UNIT_TRIAL)
-	auto &trial = uml::platform::unitTrial;
-	trial.select(true);
-	require(trial.confirmedLimit() == 0);
-	require(uml::cpu::arm64::jit::v2::unit_length(words, true) == 12);
-	require(trial.confirmedLimit() == 0);
-	const auto shorter = compare_case(words, cpu);
-	require(shorter.v2.event == Event::system_call && shorter.v2.executed == 15);
-	require(shorter.v2.cpu.registers[0] == 7);
-	require_v2_ran(shorter.v2, 15);
-	require(shorter.v2.v2_counts.units == 3 && trial.confirmedLimit() == 3);
-	words[5] = cbz(10, 55);
-	cpu.registers[10] = 0;
-	const auto taken = compare_case(words, cpu);
-	require(taken.v2.event == Event::system_call && taken.v2.executed == 8);
-	require(taken.v2.cpu.registers[0] == 1003);
-	require_v2_ran(taken.v2, 8);
-	trial.select(false);
-	require(trial.confirmedLimit() == 0);
-	require(uml::cpu::arm64::jit::v2::unit_length(words) == 12);
-	require(trial.confirmedLimit() == 6);
-#endif
 }
 
 /* Each form of conditional branch, taken at each of the six places a unit
@@ -1434,10 +1366,6 @@ int main(int argc, char **argv)
 	require(arm64::set_jit_cache_budget(256U * 1024U * 1024U, 2));
 	require(jit_available() == 1);
 	std::signal(SIGABRT, &report_row);
-#if defined(UML_JIT_FETCH_TRIAL)
-	ROW(changing_fetch_width_keeps_warm_units);
-	uml::platform::fetchTrial.select(true);
-#endif
 	ROW(a_superblock_runs_past_conditionals_that_are_not_taken);
 	ROW(a_superblock_ends_after_its_sixth_conditional);
 	ROW(a_conditional_taken_at_each_place_retires_up_to_it);

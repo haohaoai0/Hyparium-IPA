@@ -513,26 +513,6 @@ void adjacent_accesses_through_one_base_share_a_probe()
 	require(words_of({0xa940'9825U, 0xf840'1027U}).second == 2);
 }
 
-void a_full_builder_keeps_its_prefix_until_rollback()
-{
-	v2::UnitBuilder unit{unit_pc, 1};
-	const auto mark = unit.checkpoint();
-	const auto limit = v2::UnitBuilder::capacity_words;
-	for (auto index = mark.words; index < limit; ++index)
-		unit.emit(v2::encode::movz(0, static_cast<std::uint16_t>(index), 0));
-	require(unit.ok() && unit.here() == limit);
-	unit.emit(v2::encode::nop);
-	unit.emit(v2::encode::branch);
-	require(!unit.ok() && unit.exhausted() && unit.here() == limit);
-	for (auto index = mark.words; index < limit; ++index)
-		require(unit.words()[index] ==
-			v2::encode::movz(0, static_cast<std::uint16_t>(index), 0));
-	unit.rollback(mark);
-	unit.emit(v2::encode::nop);
-	require(unit.ok() && !unit.exhausted() && unit.here() == mark.words + 1);
-	require(unit.words().back() == v2::encode::nop);
-}
-
 /* The room a cold lowering after a unit's last word leaves for what
  * finish() emits: its words, its fixups and the stub of every access. */
 /* A builder that runs out of words, fixups or records of stubs says so, and a
@@ -1803,7 +1783,6 @@ int main()
 	the_densest_units_fit_every_bound_the_straddle_stores_them_in();
 	adjacent_accesses_through_one_base_share_a_probe();
 	a_unit_reports_the_room_that_finish_needs();
-	a_full_builder_keeps_its_prefix_until_rollback();
 	a_builder_out_of_room_is_exhausted_and_a_refusal_is_not();
 	an_exclusive_run_is_a_unit_of_its_own();
 	exclusive_integer_words_stay_inside_the_native_interval();

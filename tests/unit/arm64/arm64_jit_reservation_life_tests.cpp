@@ -35,9 +35,6 @@
  * - a retry loop whose backoff ends the slice inside a pair of six branches
  *   completes at its first attempt on the default backend. */
 #include "jit_test_support.hpp"
-#if defined(UML_JIT_UNIT_TRIAL)
-#include "platform/unit_trial.hpp"
-#endif
 #include "runtime_test_route.hpp"
 
 #include "cpu/arm64/aarch32/guest_key.hpp"
@@ -2465,14 +2462,8 @@ void production_slice_tests(unsigned long &generation, unsigned which)
 	if (selected())
 		a_pair_that_cannot_fit_its_retry_path_is_the_limit(generation);
 	generation += 30;
-	if (selected()) {
+	if (selected())
 		a_retry_loop_with_a_backoff_around_the_slice_completes(generation);
-#if defined(UML_JIT_UNIT_TRIAL)
-		uml::platform::unitTrial.select(true);
-		a_retry_loop_with_a_backoff_around_the_slice_completes(generation + 10000);
-		uml::platform::unitTrial.select(false);
-#endif
-	}
 	generation += 5;
 	if (selected())
 		a_peers_cut_changes_the_budget_before_a_pair(generation);
