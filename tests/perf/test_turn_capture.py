@@ -39,6 +39,26 @@ class TurnTest(unittest.TestCase):
                 self.assertIn(GUARD, field)
         self.assertEqual(ops["turnBack"], commands(REFERENCE, GUARD, PROFILE)["turnBack"])
 
+    def test_reverse(self):
+        ops = commands(REFERENCE, GUARD, PROFILE, both_turns=True, reverse=True)
+        for name in ("turnAltPlain", "turnAltTrace"):
+            text = ops[name]
+            subprocess.run(["sh", "-n"], input=text, text=True, check=True)
+            self.assertEqual(text.count("sleep 0.40"), 1)
+            self.assertEqual(text.count("duration_ms: 3450"), int(name == "turnAltTrace"))
+            combined = ops["turnPrime"] + text
+            strokes = combined.split("input touchscreen swipe ")
+            self.assertEqual([part[:7] for part in strokes[1:]], ["1 2 3 4", "3 4 1 2"] * 2)
+            self.assertTrue(all(GUARD in part for part in strokes))
+        swapped = REPLY.replace("LEFT", "_").replace("RIGHT", "LEFT").replace("_", "RIGHT")
+        self.assertEqual(markers(swapped, reverse=True), markers(REPLY))
+        with self.assertRaises(ValueError):
+            markers(REPLY, reverse=True)
+        with self.assertRaises(ValueError):
+            markers(swapped)
+        with self.assertRaises(ValueError):
+            commands(REFERENCE, GUARD, PROFILE, reverse=True)
+
     def test_fixed(self):
         ops = commands(REFERENCE, GUARD, PROFILE)
         for key, op in ops.items():

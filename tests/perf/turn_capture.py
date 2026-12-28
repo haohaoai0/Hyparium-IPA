@@ -4,7 +4,7 @@
 import re
 
 
-def commands(reference, guard, trace, *, both_turns=False):
+def commands(reference, guard, trace, *, both_turns=False, reverse=False):
     """Reuse the guarded long strokes and the bounded scheduler profile."""
     strokes = re.findall(r"^    input touchscreen swipe (.*) \|\| exit 32$", reference, re.M)
     if (len(strokes) != 2 or not all(re.fullmatch(r"(?:[0-9]+ ){4}850", s) for s in strokes)
@@ -34,12 +34,19 @@ echo "ROLES $p $a $s ${r:-0}"
         return (guard + "echo " + label + stamp + "input touchscreen swipe " + strokes[index]
                 + " || exit 32\necho RETURN" + stamp)
 
+    if reverse and not both_turns:
+        raise ValueError("reversal requires both turns")
     setup = guard + roles + stroke(0)
     if both_turns:
         # Move the recorder warm-up ahead of all three strokes. Both
         # reversals now have the same focus check and no inserted delay.
         start = start.replace("duration_ms: 2300", "duration_ms: 3450")
-        sequence = "sleep 0.40\n" + stroke(0) + stroke(1) + stroke(0) + guard
+        first = int(reverse)
+        sequence = "sleep 0.40\n" + stroke(first) + stroke(1 - first) + stroke(first) + guard
+        if reverse:
+            return {"turnAltPlain": guard + roles + sequence + "true",
+                    "turnAltTrace": guard + roles + start + sequence + finish,
+                    "turnPrime": stroke(0) + guard + "true"}
         return {"turnPlain": guard + roles + sequence + "true",
                 "turnTrace": guard + roles + start + sequence + finish,
                 "turnBack": stroke(1) + guard + "true"}
@@ -50,12 +57,13 @@ echo "ROLES $p $a $s ${r:-0}"
             "turnBack": stroke(1) + guard + "true"}
 
 
-def markers(reply):
+def markers(reply, *, reverse=False):
     """Fail closed on missing, duplicated or reordered command receipts."""
     roles = re.findall(r"^ROLES (\d+) (\d+) (\d+) (\d+)$", reply, re.M)
     events = re.findall(r"^(LEFT|RIGHT|RETURN) (\d+\.\d{2})$", reply, re.M)
+    first, second = ("RIGHT", "LEFT") if reverse else ("LEFT", "RIGHT")
     if (len(roles) != 1 or any(int(v) <= 0 for v in roles[0][:3])
-            or [k for k, _ in events] != ["LEFT", "RETURN", "RIGHT", "RETURN", "LEFT", "RETURN"]):
+            or [k for k, _ in events] != [first, "RETURN", second, "RETURN", first, "RETURN"]):
         raise ValueError("incomplete turn capture")
     ns = [int(s.replace(".", "")) * 10_000_000 for _, s in events]
     if any(a > b for a, b in zip(ns, ns[1:])) or any(

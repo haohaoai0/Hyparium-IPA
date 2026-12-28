@@ -173,8 +173,11 @@ from direct timestamp joins. Intervals alone do not identify display slots.
 second left stroke to read the launcher frame history before it rolls over.
 The opposite stroke restores the original trajectory after inspection.
 For a within-sequence comparison, start recording before the first stroke
-and keep the same foreground guard at both reversals. Direction and order
-remain confounded. Check trace coverage separately for each interval.
+and keep the same foreground guard at both reversals. To vary order, use
+the reverse sequence with its single left positioning stroke before the
+measurement. Skip the extra return in this case. This keeps the four
+strokes identical while changing which three are timed. A direction can
+still correspond to a particular page. Check coverage for each interval.
 Compare the same guarded sequence with and without a bounded scheduler
 trace. Keep both out of performance scores. Compare the last command with
 the layer clock and the host arrival interval, including clock uncertainty.
@@ -188,3 +191,10 @@ each active stroke. The first sampled scanline change after contact is a
 proxy, not a dispatch timestamp or a guarantee of visual response. Report
 missing changes. Never compare the native sweep score directly with the
 guest shell benchmark or associate unrelated launches with it.
+
+`CarrierWindow.swift.inc` is a bounded diagnostic for traced reversals.
+Read the thread CPU clocks before and after each interval of interest.
+Check virtual CPU count, counter continuity, clock alignment and sampling
+coverage. A guest scheduled interval may include a host scheduling gap.
+A carrier can also run unrelated work. Report overlap bounds whenever a
+sample straddles a switch. No thread names or port numbers leave the task.
