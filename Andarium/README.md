@@ -171,7 +171,9 @@ producer and staging hashes must agree with the partition layout
 (`ReleaseIdentity.usesFixedLandscapePanel`). Changing the advertised display
 mode can leave this guest with a black screen. Keep the boot mode fixed,
 fit the Metal view to the window and report turns through Android's orientation
-sensor. Touch, pointer and stylus coordinates use the same panel mount.
+sensor. The absolute mouse scales in the displayed orientation before
+mapping to the natural panel. A turn ends its old contact and clears any
+pending hover. Touch and stylus use the fixed panel mount directly.
 
 In a normal run of this image, Power stays down in Android while the finger
 rests on it. The keys stay open. After 12 seconds the host releases Power
@@ -811,7 +813,12 @@ wait).
   file sections.
   Hardware keyboards (HID usages, `CapsLockReconciler`, `HardwareInputPolicy`)
   and iPad pointer/mouse (optional "Use the pointer as touch", pointer capture
-  via Game Controller) plug dynamically once booted. Resolution offers 1.0, 0.5
+  via Game Controller) plug dynamically once booted. A keyboard reported at
+  startup waits for its first key, so a stale report leaves the on-screen
+  keyboard available. A newly connected keyboard plugs after confirmation.
+  Disconnect releases held keys and tolerates a short reconnect. The session
+  checks device presence again on return to the foreground.
+  Resolution offers 1.0, 0.5
   steps, and Native (`ResolutionChoices`, `DisplayOptions`); native host
   allocations share the iOS process memory limit. No field asks an iPad for a
   number, decimal or phone pad: it floats there, and a tap outside it ends the
