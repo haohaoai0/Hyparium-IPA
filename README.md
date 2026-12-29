@@ -62,6 +62,8 @@ Linux 内核直接在设备上执行，用户空间程序由解释器或 JIT 执
 
 如果找不到澎湃 OS 系统盘，构建会自动回退到本地已验收的 LineageOS 24。也可以在 `xcodebuild` 命令中指定 `HYPARIUM_SYSTEM=lineageos`。每次只打包一个系统，所选镜像校验失败时会停止构建。
 
+**来宾内核单独打包。** [内核清单](kernel/mainline-6.18/patches/metadata.env)固定 Linux stable 的基点和 Darwin UML 补丁顺序。默认构建使用[已验收的 Android 内核](kernel/mainline-6.18/artifacts/accepted-android-4k.env)。要测试源码中的补丁，请按[内核构建指南](kernel/mainline-6.18/README.md#your-own-android-kernel)生成并指定开发用内核包。
+
 在 Xcode 中打开 [Andarium.xcodeproj](Andarium/Andarium.xcodeproj/)，选择 `Andarium` Scheme 构建 `Hyparium.app`。当前[澎湃 OS 镜像](Andarium/README.md#hyperos-proof-images)用于开发和测试，尚未通过 Release 或 AltStore 的归档验收。
 
 [文档索引](docs/README.md) · [运行时架构](docs/architecture.md) · [构建与测试](docs/testing.md) · [开发约定](AGENTS.md)

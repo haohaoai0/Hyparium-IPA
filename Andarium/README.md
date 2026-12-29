@@ -216,7 +216,11 @@ repository root. The directory itself may be a symlink to a mounted volume.
 Its files must be regular files. A stock phone ROM cannot be used directly.
 
 Run these commands from the repository root. The first checks the image in
-place before building the runtime.
+place. The runtime defaults to the [accepted Android kernel](../kernel/mainline-6.18/artifacts/accepted-android-4k.env).
+Editing the [patch series](../kernel/mainline-6.18/patches/metadata.env) does
+not rebuild that bundle. To test kernel changes, [build and select a development
+bundle](../kernel/mainline-6.18/README.md#your-own-android-kernel) when packaging
+the runtime.
 
 ```sh
 Andarium/scripts/stage-system-image.py
@@ -260,8 +264,8 @@ A HyperOS digest mismatch stops staging without falling back to a different gues
 Developer builds may stage an unsigned proof image (`--release DIR
 --unsigned-proof`, optionally `--aot-artifact DIR`), which runs only on a fresh
 or isolated guest instance (`ANDARIUM_GUEST_INSTANCE`) and is refused by
-Release archives. A developer build may also
-carry [another Android kernel](../kernel/mainline-6.18/README.md#your-own-android-kernel).
+Release archives. A Release archive also requires the accepted kernel to
+match the final source tree recorded in the patch metadata.
 
 Run hosted tests in the Simulator (after packaging Simulator slices with
 `package-ios-frameworks.sh --sdk simulator --runtimes android`; test action

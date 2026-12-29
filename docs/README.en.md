@@ -83,6 +83,12 @@ If the HyperOS system disk is missing, the build falls back to the accepted
 local LineageOS 24 release. You can also pass `HYPARIUM_SYSTEM=lineageos` to
 `xcodebuild`. Each build embeds one system and stops if verification fails.
 
+**The guest kernel ships separately from the system disk.** The
+[kernel metadata](../kernel/mainline-6.18/patches/metadata.env) pins the Linux
+stable commit and the Darwin UML patch order. The build defaults to the
+[accepted Android kernel](../kernel/mainline-6.18/artifacts/accepted-android-4k.env).
+To test changes to the patch series, [build and select a development kernel](../kernel/mainline-6.18/README.md#your-own-android-kernel).
+
 Open [Andarium.xcodeproj](../Andarium/Andarium.xcodeproj/) in Xcode and select the
 `Andarium` scheme to build `Hyparium.app`. The current [HyperOS image](../Andarium/README.md#hyperos-proof-images)
 is for development and testing. It has yet to pass the Release and AltStore
