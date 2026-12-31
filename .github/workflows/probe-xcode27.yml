@@ -11,6 +11,15 @@ permissions:
   contents: read
 
 jobs:
+  probe_macos15:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Show available Xcode
+        run: |
+          uname -a
+          xcodebuild -version
+
   probe:
     runs-on: xcode-27
     timeout-minutes: 10
