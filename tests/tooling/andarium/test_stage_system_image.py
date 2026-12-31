@@ -307,11 +307,11 @@ class HyperOSImageTests(unittest.TestCase):
     def embed(self):
         return run_script(self.script, "--output", str(self.output))
 
-    def test_pandora_stages_only_pinned_files_and_signature_without_fallback(self):
+    def test_piano_stages_only_pinned_files_and_signature_without_fallback(self):
         os.environ["HYPARIUM_SYSTEM"] = "pandora"
         self.assertNotEqual(self.embed().returncode, 0)
         self.assertFalse(self.output.exists())
-        self.link.with_name("hyperos-pandora").symlink_to(self.source, target_is_directory=True)
+        self.link.with_name("hyperos-piano").symlink_to(self.source, target_is_directory=True)
         config = self.script.parents[1] / "Config"
         pins = json.loads((config / "HyperOS.json").read_bytes())
         (config / "Pandora.json").write_text(json.dumps({"files": pins}))
