@@ -1,0 +1,105 @@
+name: Finish Hyparium app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  HYPARIUM_SYSTEM: lineageos
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+
+jobs:
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_COMMIT: 30921a6cad96ee81bfe21bf5ebf46d7b29797e7f
+      FRAMEWORKS_RUN: "52984392089"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 30921a6cad96ee81bfe21bf5ebf46d7b29797e7f
+          persist-credentials: false
+      - name: Select Xcode 27.2
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version
+          xcrun -sdk iphoneos --show-sdk-version
+      - name: Download packaged frameworks
+        run: |
+          set -euo pipefail
+          mkdir -p .build
+          gh run download "$FRAMEWORKS_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name hyparium-xcframeworks --dir "$PWD/.build/kernarium-xcframeworks"
+          find .build/kernarium-xcframeworks -maxdepth 2 -type d | sort
+      - name: Download accepted Android kernel and system prebuilts
+        run: |
+          set -euo pipefail
+          base=https://github.com/imxieyi/Kernarium/releases/download/andarium-1.4
+          mkdir -p .build/kernel/artifacts /tmp/hyparium-prebuilts
+          curl -fL --retry 5 -o /tmp/hyparium-kernel.tar.gz \
+            "$base/android-6.18-arm64-4k-20261223-kcrc3-android-arm64.tar.gz"
+          tar -xzf /tmp/hyparium-kernel.tar.gz -C .build/kernel/artifacts
+          curl -fL --retry 5 -o /tmp/hyparium-lineage.tar.gz \
+            "$base/lineage24-mainline6.18-4k-20261224-los24-r44.tar.gz"
+          curl -fL --retry 5 -o /tmp/hyparium-aot.tar.gz \
+            "$base/lineage24-mainline6.18-4k-20261224-los24-r44-aot.tar.gz"
+          tar -xzf /tmp/hyparium-lineage.tar.gz -C /tmp/hyparium-prebuilts
+          tar -xzf /tmp/hyparium-aot.tar.gz -C /tmp/hyparium-prebuilts
+          release=$(find /tmp/hyparium-prebuilts -maxdepth 1 -type d \
+            -name 'lineage24-*-los24-r44' ! -name '*-aot' | head -1)
+          aot=$(find /tmp/hyparium-prebuilts -maxdepth 1 -type d \
+            -name 'lineage24-*-los24-r44-aot' | head -1)
+          test -n "$release"
+          test -n "$aot"
+          python3 -B android/lineage-24/tools/install-release.py \
+            --source "$release" --aot-artifact "$aot"
+          python3 -B Andarium/scripts/stage-system-image.py --system lineageos \
+            --output "$PWD/.build/andarium-system"
+      - name: Build device app without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -project Andarium/Andarium.xcodeproj -scheme Andarium \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/.build/DerivedData" \
+            HYPARIUM_SYSTEM=lineageos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Inspect the application bundle
+        run: |
+          set -euo pipefail
+          app="$PWD/.build/DerivedData/Build/Products/Release-iphoneos/Hyparium.app"
+          test -d "$app"
+          du -sh "$app"
+          plutil -p "$app/Info.plist" | head -80
+          lipo -info "$app/Hyparium"
+          find "$app/Frameworks" -maxdepth 1 -mindepth 1 -print | sort
+          find "$app/andarium-system" -maxdepth 3 -type f | sort
+      - name: Ad hoc sign and package unsigned IPA
+        run: |
+          set -euo pipefail
+          app="$PWD/.build/DerivedData/Build/Products/Release-iphoneos/Hyparium.app"
+          codesign --force --deep --sign - --timestamp=none "$app"
+          codesign --verify --deep --strict --verbose=2 "$app" || true
+          rm -rf .build/ipa-payload
+          mkdir -p .build/ipa-payload/Payload
+          cp -R "$app" .build/ipa-payload/Payload/Hyparium.app
+          ipa="$PWD/Hyparium-1.0-102-lineageos-unsigned.ipa"
+          (cd .build/ipa-payload && zip -qry -9 "$ipa" Payload)
+          unzip -l "$ipa" | head -40
+          shasum -a 256 "$ipa" | tee "$ipa.sha256"
+          ls -lh "$ipa"
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hyparium-1.0-102-lineageos-unsigned
+          path: |
+            Hyparium-1.0-102-lineageos-unsigned.ipa
+            Hyparium-1.0-102-lineageos-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
