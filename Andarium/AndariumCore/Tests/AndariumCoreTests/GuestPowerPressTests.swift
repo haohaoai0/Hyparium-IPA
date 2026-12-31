@@ -27,20 +27,24 @@ struct GuestPowerPressTests {
         #expect(events == [true, false, true, false])
     }
 
-    @Test func releaseBeforePromptAndIgnoreDelayedTouchUp() async throws {
+    @Test(.timeLimit(.minutes(2))) func releaseBeforePromptAndIgnoreDelayedTouchUp() async throws {
         let key = GuestPowerPress()
         var events: [String] = []
-        let pending = key.begin(send: { events.append($0 ? "down" : "up") },
-                                confirm: { events.append("confirm") })
+        let started = ContinuousClock.now
+        let pending = key.begin(
+            send: { down in
+                // Check the release itself. A busy main actor can resume a sleeping test after the prompt.
+                if !down { #expect(started.duration(to: .now) >= GuestPowerPress.threshold) }
+                events.append(down ? "down" : "up")
+            },
+            confirm: { events.append("confirm") })
         let release = try #require(pending)
-        try await Task.sleep(for: .seconds(1))
         #expect(key.isDown)
         #expect(events == ["down"])
-        let deadline = ContinuousClock.now + .seconds(14)
-        while key.isDown && ContinuousClock.now < deadline {
+        while key.isDown {
             try await Task.sleep(for: .milliseconds(100))
         }
-        #expect(!key.isDown)
+        #expect(events == ["down", "up", "confirm"])
         release()
         #expect(events == ["down", "up", "confirm"])
     }
