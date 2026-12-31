@@ -182,8 +182,10 @@ sensor. The absolute mouse scales in the displayed orientation before
 mapping to the natural panel. A turn ends its old contact and clears any
 pending hover. Touch and stylus use the fixed panel mount directly.
 
-In a normal run of this image, Power stays down in Android while the finger
-rests on it. The keys stay open. After 12 seconds the host releases Power
+The Piano tablet and Pandora phone share the HyperOS power key when their
+release IDs and disk hashes match. Only Piano uses the fixed panel. In a
+normal session Power stays down while the finger rests on it. The keys
+stay open. After 12 seconds the host releases Power
 before asking whether to shut down. Only confirmation requests an orderly
 guest shutdown through the existing internal connection.
 

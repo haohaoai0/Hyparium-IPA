@@ -833,13 +833,14 @@ struct UnsignedProofInstanceTests {
         #expect(try Data(contentsOf: files.data) == Data("proof data".utf8))
     }
 
-    @Test func fixedPanelRequiresMatchingProofAndLayout() throws {
+    @Test func hyperOSPowerAndPanelRequireMatchingProofAndLayout() throws {
         let sha = String(repeating: "a", count: 64)
-        let id = "unsigned-proof-hyperos-piano-" + sha.prefix(12)
-        func enabled(
+        let tablet = "unsigned-proof-hyperos-piano-" + sha.prefix(12)
+        let phone = "unsigned-proof-hyperos-pandora-" + sha.prefix(12)
+        func identity(
             acceptance: String = "unsigned-proof", release: String, panel: String = "natural-portrait-rot270-v1",
             source: String, staged: String
-        ) throws -> Bool {
+        ) throws -> ReleaseIdentity {
             let manifest: [String: Any] = [
                 "release_id": release, "acceptance": acceptance,
                 "android": ["fingerprint": "f", "build_number": 1, "security_patch": "2026-10-01"],
@@ -849,15 +850,32 @@ struct UnsignedProofInstanceTests {
             let layout = #"{"system_disk":{"sha256":"\#(sha)"},"data_disk":{"layout_version":1,"capacity_gib":{"minimum":4,"default":8,"maximum":64}}}"#
             return try ReleaseIdentity(
                 manifest: JSONSerialization.data(withJSONObject: manifest), layout: Data(layout.utf8)
-            ).usesFixedLandscapePanel
+            )
         }
-        #expect(try enabled(release: id, source: sha, staged: sha))
-        #expect(try !enabled(acceptance: "accepted", release: id, source: sha, staged: sha))
-        #expect(try !enabled(release: Self.proof, source: sha, staged: sha))
-        #expect(try !enabled(release: id, panel: "", source: sha, staged: sha))
-        #expect(try !enabled(release: id, source: "", staged: sha))
-        #expect(try !enabled(release: id, source: sha, staged: ""))
-        #expect(!release().usesFixedLandscapePanel)
+        let piano = try identity(release: tablet, source: sha, staged: sha)
+        #expect(piano.usesFixedLandscapePanel)
+        #expect(piano.usesHyperOSPowerKey)
+        let pandora = try identity(release: phone, panel: "", source: sha, staged: sha)
+        #expect(!pandora.usesFixedLandscapePanel)
+        #expect(pandora.usesHyperOSPowerKey)
+        for id in [tablet, phone] {
+            for other in [
+                try identity(acceptance: "accepted", release: id, source: sha, staged: sha),
+                try identity(release: id, source: "", staged: sha),
+                try identity(release: id, source: sha, staged: ""),
+            ] {
+                #expect(!other.usesFixedLandscapePanel)
+                #expect(!other.usesHyperOSPowerKey)
+            }
+        }
+        for other in [
+            try identity(release: Self.proof, source: sha, staged: sha),
+            try identity(release: tablet, panel: "", source: sha, staged: sha),
+            release(),
+        ] {
+            #expect(!other.usesFixedLandscapePanel)
+            #expect(!other.usesHyperOSPowerKey)
+        }
     }
 
     @Test func aReleaseIdentityKnowsAProofFromItsManifestsAcceptanceAlone() throws {

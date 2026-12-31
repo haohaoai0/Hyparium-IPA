@@ -65,6 +65,9 @@ public struct ReleaseIdentity: Equatable, Sendable {
     /// Keep the boot mode fixed and rotate the window and input together.
     public private(set) var usesFixedLandscapePanel = false
 
+    /// Side key ownership is independent of the panel mount and rotation.
+    public private(set) var usesHyperOSPowerKey = false
+
     public init(
         releaseID: String, buildFingerprint: String, buildNumber: Int, securityPatch: String,
         systemDiskSHA256: String, dataLayout: Int, minimumGiB: Int, defaultGiB: Int, maximumGiB: Int,
@@ -122,11 +125,11 @@ public struct ReleaseIdentity: Equatable, Sendable {
             maximumGiB: maximum, isUnsignedProof: manifest["acceptance"] as? String == "unsigned-proof"
         )
         if isUnsignedProof, let producer = manifest["producer"] as? [String: Any],
-           let staging = manifest["proof_staging"] as? [String: Any] {
+           let staging = manifest["proof_staging"] as? [String: Any],
+           producer["system_disk_sha256"] as? String == sha, staging["staged_disk_sha256"] as? String == sha {
             usesFixedLandscapePanel = producer["panel_input"] as? String == "natural-portrait-rot270-v1"
-                && producer["system_disk_sha256"] as? String == sha
-                && staging["staged_disk_sha256"] as? String == sha
                 && id == "unsigned-proof-hyperos-piano-" + sha.prefix(12)
+            usesHyperOSPowerKey = usesFixedLandscapePanel || id == "unsigned-proof-hyperos-pandora-" + sha.prefix(12)
         }
     }
 

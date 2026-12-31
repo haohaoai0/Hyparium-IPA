@@ -114,11 +114,14 @@ struct SessionView: View {
 
     private var actions: SideKeyActions {
         var keys = Self.actions(of: model)
-        if mode == .normal, LandscapePanel.active {
+        if mode == .normal, runtime?.usesHyperOSPowerKey == true {
             keys.startPower = StartPowerPress {
                 guard !powerPending, !showPowerActions, !powerFailed, let runtime else { return nil }
                 model.faceIDPersonAsksAgain()
-                return runtime.startPowerPress { showPowerActions = true }
+                return runtime.startPowerPress {
+                    print("HyperOS power confirmation")
+                    showPowerActions = true
+                }
             }
         }
         return keys

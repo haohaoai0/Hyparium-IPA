@@ -2195,9 +2195,10 @@ final class LiveRuntime: RuntimeDriver {
     // MARK: Keys
 
     private let sidePower = GuestPowerPress()
+    var usesHyperOSPowerKey: Bool { storage.release.usesHyperOSPowerKey }
 
     func startPowerPress(confirm: @escaping @MainActor () -> Void) -> EndPowerPress? {
-        guard LandscapePanel.active, runActive, normalRun, active, pause.guestIsAwake,
+        guard usesHyperOSPowerKey, runActive, normalRun, active, pause.guestIsAwake,
               !androidIsGoingDown, !holdsGuestStill else { return nil }
         let mark = runMark
         return sidePower.begin(send: { down in
@@ -2218,7 +2219,7 @@ final class LiveRuntime: RuntimeDriver {
     /// Holds the key down for `seconds`, as Power is for Android's power menu.
     func hold(_ key: GuestKey, seconds: Double = LiveRuntime.powerMenuHold) {
         guard !holdsGuestStill else { return }
-        if key == .power && LandscapePanel.active && normalRun {
+        if key == .power && usesHyperOSPowerKey && normalRun {
             // VoiceOver's discrete long-press action shares the same key owner.
             guard let end = startPowerPress(confirm: {}) else { return }
             Task {
@@ -3066,13 +3067,14 @@ final class LiveRuntime: RuntimeDriver {
     // A confirmed action in the HyperOS session. Never force-stop
     // the emulator or open a network listener when the guest does not answer.
     func powerOffFromSideKey() async throws {
-        guard LandscapePanel.active, runActive, normalRun, reachedBootCompleted, active,
+        guard usesHyperOSPowerKey, runActive, normalRun, reachedBootCompleted, active,
               !androidIsGoingDown, !holdsGuestStill, pause.guestIsAwake else {
             throw AdbFailure(message: String(localized: "Android could not be shut down"))
         }
         shuttingDown = true
         updateSpaceWatch()
         updateGuestRotation()
+        sidePower.cancel()
         print("HyperOS power off requested")
         try await requestAndroidPowerOff(androidWasUp: true)
     }
