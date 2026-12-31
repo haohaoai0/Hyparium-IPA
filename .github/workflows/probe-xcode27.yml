@@ -1,0 +1,34 @@
+name: Probe Xcode 27 runner
+
+on:
+  push:
+    branches: [Hyparium]
+    paths:
+      - .github/workflows/probe-xcode27.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - name: Show runner and toolchain
+        run: |
+          uname -a
+          sw_vers
+          xcodebuild -version
+          xcode-select -p
+          xcrun -sdk iphoneos --show-sdk-version
+          sysctl -n hw.ncpu hw.memsize
+          df -h /
+          for tool in cmake ninja meson pkg-config make gmake bison flex \
+                      autoconf automake libtoolize gettext gperf groff rsync \
+                      python3 swift git; do
+            printf '%-12s ' "$tool"
+            command -v "$tool" || true
+          done
+          xcrun --find metal
+          xcrun --sdk iphoneos --find clang
