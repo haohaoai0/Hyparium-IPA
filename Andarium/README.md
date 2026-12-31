@@ -505,7 +505,8 @@ controls are gated on runtime `Capabilities`.
   pending resizes apply at the next start (`Lifecycle.start`).
   Home, startup and resize show the stopped userdata filesystem's used
   bytes against the configured capacity. An unreadable or unclean filesystem
-  leaves use unknown. Erase and snapshot sizes refer to host allocation.
+  leaves use unknown. The erase row shows the same filesystem usage. The
+  snapshot space page lists host disk image allocation separately.
   `InstanceRules.decide` enforces the
   [guest instance contract](../android/lineage-24/README.md#guest-instance-storage),
   cloning `data.img` across updates until the updated Android boots. Erasing a

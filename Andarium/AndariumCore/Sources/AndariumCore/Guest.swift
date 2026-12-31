@@ -81,7 +81,7 @@ public struct Guest: Equatable, Codable, Sendable {
 
     // Measured when the guest is loaded; never stored.
 
-    /// Space allocated to the image on the host, used by erase and snapshot screens.
+    /// Space allocated to the image on the host, shown separately on the snapshot space page.
     public var usedBytes: UInt64 = 0
     /// Filesystem use on the stopped disk, independent of the image allocation.
     /// A nil reading must not be shown as zero or as a full image.
