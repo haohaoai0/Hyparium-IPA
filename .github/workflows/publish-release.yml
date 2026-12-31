@@ -1,0 +1,48 @@
+name: Publish Hyparium IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Hyparium-1.0-102-lineageos-unsigned
+          path: dist
+          run-id: 52986903643
+          github-token: ${{ github.token }}
+      - name: Show downloaded files
+        run: |
+          ls -lh dist
+          cat dist/Hyparium-1.0-102-lineageos-unsigned.ipa.sha256
+          sha256sum dist/Hyparium-1.0-102-lineageos-unsigned.ipa
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create hyparium-1.0-build102-lineageos-unsigned \
+            --repo "$GITHUB_REPOSITORY" \
+            --target 30921a6cad96ee81bfe21bf5ebf46d7b29797e7f \
+            --title "Hyparium 1.0 (102) — unsigned IPA, LineageOS fallback" \
+            --notes-file - \
+            dist/Hyparium-1.0-102-lineageos-unsigned.ipa \
+            dist/Hyparium-1.0-102-lineageos-unsigned.ipa.sha256 <<'EOF'
+          Unofficial unsigned build of Hyparium 1.0 (102) for arm64 iPhone and iPad.
+
+          Built from Hyparium source commit 5b8ab52 (source work from the fork point in the release's target commit). The public repository does not contain the author's locally signed Xiaomi HyperOS Pandora/Piano images, so this build uses the repository's documented LineageOS 24 (Android 17) fallback. It is not the HyperOS image.
+
+          Bundle identifier: com.mujianwu.hyparium
+          Minimum iOS: 26.0
+          Frameworks, GPU stack, network dependencies and Android runtime were built from the repository source. The accepted Android kernel, LineageOS 24 release and AOT prebuilts are the upstream Andarium 1.4 prebuilts.
+
+          The IPA is ad hoc signed. It must be re-signed for your device with AltStore, SideStore, Sideloadly or another sideload signer. Increased Memory Limit and Extended Virtual Addressing are required capabilities; availability depends on the signing account and sideload tool.
+
+          SHA-256: b421800c3a13ab5deab6d9c834d01b9f6582236d55d87fe48dc204466c616b90
+          EOF
