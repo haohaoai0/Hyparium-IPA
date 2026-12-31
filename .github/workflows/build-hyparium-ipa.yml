@@ -1,0 +1,240 @@
+name: Build Hyparium IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [Hyparium]
+    paths:
+      - .github/workflows/build-hyparium-ipa.yml
+
+permissions:
+  contents: read
+
+env:
+  HYPARIUM_SYSTEM: lineageos
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+jobs:
+  gpu-prefix:
+    runs-on: xcode-27
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          missing=""
+          for tool in gmake automake autoreconf libtoolize groff; do
+            command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+          done
+          if [ -n "$missing" ]; then
+            echo "Installing missing tools:$missing"
+            brew install make automake autoconf libtool groff
+          fi
+          python3 -m venv .build/gpu-tools-venv
+          .build/gpu-tools-venv/bin/pip install --disable-pip-version-check \
+            meson mako pyyaml packaging
+      - name: Prepare authenticated Apple GPU sources
+        run: |
+          set -euo pipefail
+          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+      - name: Build iOS device GPU dependency prefix
+        run: |
+          set -euo pipefail
+          dependencies/build-apple-gpu.sh --platform ios \
+            --prefix "$PWD/.build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64" \
+            --jobs 5
+          du -sh .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
+      - name: Upload GPU prefix
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyparium-gpu-prefix
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  network-prefix:
+    runs-on: xcode-27
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          missing=""
+          for tool in gmake automake autoreconf libtoolize groff; do
+            command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+          done
+          if [ -n "$missing" ]; then
+            echo "Installing missing tools:$missing"
+            brew install make automake autoconf libtool groff
+          fi
+          python3 -m venv .build/gpu-tools-venv
+          .build/gpu-tools-venv/bin/pip install --disable-pip-version-check \
+            meson mako pyyaml packaging
+      - name: Prepare authenticated iOS network sources
+        run: |
+          set -euo pipefail
+          dependencies/prepare.sh --product ios-network
+      - name: Build iOS device network dependency prefix
+        run: |
+          set -euo pipefail
+          dependencies/build-ios-network.sh --platform ios \
+            --prefix "$PWD/.build/dependencies/ios-device-arm64/network" \
+            --jobs 5
+          du -sh .build/dependencies/ios-device-arm64/network
+      - name: Upload network prefix
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyparium-network-prefix
+          path: .build/dependencies/ios-device-arm64/network
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  runtime:
+    needs: [gpu-prefix, network-prefix]
+    runs-on: xcode-27
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download GPU prefix
+        uses: actions/download-artifact@v4
+        with:
+          name: hyparium-gpu-prefix
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
+      - name: Download network prefix
+        uses: actions/download-artifact@v4
+        with:
+          name: hyparium-network-prefix
+          path: .build/dependencies/ios-device-arm64/network
+      - name: Download accepted Android kernel and system prebuilts
+        run: |
+          set -euo pipefail
+          base=https://github.com/imxieyi/Kernarium/releases/download/andarium-1.4
+          mkdir -p .build/kernel/artifacts /tmp/hyparium-prebuilts
+          curl -fL --retry 5 -o /tmp/hyparium-kernel.tar.gz \
+            "$base/android-6.18-arm64-4k-20261223-kcrc3-android-arm64.tar.gz"
+          tar -xzf /tmp/hyparium-kernel.tar.gz -C .build/kernel/artifacts
+          curl -fL --retry 5 -o /tmp/hyparium-lineage.tar.gz \
+            "$base/lineage24-mainline6.18-4k-20261224-los24-r44.tar.gz"
+          curl -fL --retry 5 -o /tmp/hyparium-aot.tar.gz \
+            "$base/lineage24-mainline6.18-4k-20261224-los24-r44-aot.tar.gz"
+          tar -xzf /tmp/hyparium-lineage.tar.gz -C /tmp/hyparium-prebuilts
+          tar -xzf /tmp/hyparium-aot.tar.gz -C /tmp/hyparium-prebuilts
+          find /tmp/hyparium-prebuilts -maxdepth 2 -type d | head -20
+          release=$(find /tmp/hyparium-prebuilts -maxdepth 1 -type d \
+            -name 'lineage24-*-los24-r44' ! -name '*-aot' | head -1)
+          aot=$(find /tmp/hyparium-prebuilts -maxdepth 1 -type d \
+            -name 'lineage24-*-los24-r44-aot' | head -1)
+          test -n "$release"
+          test -n "$aot"
+          python3 -B android/lineage-24/tools/install-release.py \
+            --source "$release" --aot-artifact "$aot"
+      - name: Verify staged LineageOS release
+        run: |
+          set -euo pipefail
+          python3 -B Andarium/scripts/stage-system-image.py --system lineageos \
+            --output "$PWD/.build/andarium-system"
+      - name: Build and package Android runtime from commit
+        run: |
+          set -euo pipefail
+          Kernarium/scripts/package-ios-frameworks.sh --runtimes android --sdk device
+          find .build/kernarium-xcframeworks -maxdepth 2 -type d | sort
+          du -sh .build/kernarium-xcframeworks
+      - name: Upload packaged frameworks
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyparium-xcframeworks
+          path: .build/kernarium-xcframeworks
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  app:
+    needs: runtime
+    runs-on: xcode-27
+    timeout-minutes: 260
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download packaged frameworks
+        uses: actions/download-artifact@v4
+        with:
+          name: hyparium-xcframeworks
+          path: .build/kernarium-xcframeworks
+      - name: Download accepted Android kernel and system prebuilts
+        run: |
+          set -euo pipefail
+          base=https://github.com/imxieyi/Kernarium/releases/download/andarium-1.4
+          mkdir -p .build/kernel/artifacts /tmp/hyparium-prebuilts
+          curl -fL --retry 5 -o /tmp/hyparium-kernel.tar.gz \
+            "$base/android-6.18-arm64-4k-20261223-kcrc3-android-arm64.tar.gz"
+          tar -xzf /tmp/hyparium-kernel.tar.gz -C .build/kernel/artifacts
+          curl -fL --retry 5 -o /tmp/hyparium-lineage.tar.gz \
+            "$base/lineage24-mainline6.18-4k-20261224-los24-r44.tar.gz"
+          curl -fL --retry 5 -o /tmp/hyparium-aot.tar.gz \
+            "$base/lineage24-mainline6.18-4k-20261224-los24-r44-aot.tar.gz"
+          tar -xzf /tmp/hyparium-lineage.tar.gz -C /tmp/hyparium-prebuilts
+          tar -xzf /tmp/hyparium-aot.tar.gz -C /tmp/hyparium-prebuilts
+          release=$(find /tmp/hyparium-prebuilts -maxdepth 1 -type d \
+            -name 'lineage24-*-los24-r44' ! -name '*-aot' | head -1)
+          aot=$(find /tmp/hyparium-prebuilts -maxdepth 1 -type d \
+            -name 'lineage24-*-los24-r44-aot' | head -1)
+          test -n "$release"
+          test -n "$aot"
+          python3 -B android/lineage-24/tools/install-release.py \
+            --source "$release" --aot-artifact "$aot"
+          python3 -B Andarium/scripts/stage-system-image.py --system lineageos \
+            --output "$PWD/.build/andarium-system"
+      - name: Build device app without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -project Andarium/Andarium.xcodeproj -scheme Andarium \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/.build/DerivedData" \
+            HYPARIUM_SYSTEM=lineageos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Inspect the application bundle
+        run: |
+          set -euo pipefail
+          app="$PWD/.build/DerivedData/Build/Products/Release-iphoneos/Hyparium.app"
+          test -d "$app"
+          du -sh "$app"
+          plutil -p "$app/Info.plist" | head -80
+          lipo -info "$app/Hyparium"
+          find "$app/Frameworks" -maxdepth 1 -mindepth 1 -print | sort
+          find "$app/andarium-system" -maxdepth 3 -type f | sort
+          echo "$app" > /tmp/hyparium-app-path
+      - name: Ad hoc sign and package unsigned IPA
+        run: |
+          set -euo pipefail
+          app="$PWD/.build/DerivedData/Build/Products/Release-iphoneos/Hyparium.app"
+          codesign --force --deep --sign - --timestamp=none "$app"
+          codesign --verify --deep --strict --verbose=2 "$app" || true
+          rm -rf .build/ipa-payload
+          mkdir -p .build/ipa-payload/Payload
+          cp -R "$app" .build/ipa-payload/Payload/Hyparium.app
+          (cd .build/ipa-payload && zip -qry -9 "$OLDPWD/Hyparium-1.0-102-lineageos-unsigned.ipa" Payload)
+          unzip -l Hyparium-1.0-102-lineageos-unsigned.ipa | head -40
+          shasum -a 256 Hyparium-1.0-102-lineageos-unsigned.ipa | tee Hyparium-1.0-102-lineageos-unsigned.ipa.sha256
+          ls -lh Hyparium-1.0-102-lineageos-unsigned.ipa
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hyparium-1.0-102-lineageos-unsigned
+          path: |
+            Hyparium-1.0-102-lineageos-unsigned.ipa
+            Hyparium-1.0-102-lineageos-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
