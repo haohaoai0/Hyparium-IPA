@@ -237,7 +237,12 @@ final class EdgesRuntime {
         publish()
         guard let ticket else { return }
         lastTold = (ticket.request.payload, model?.screen?.window.size)
+        #if HYPARIUM_PANDORA
+        let scale = model.flatMap { $0.resolution.resolved(nativeScale: $0.screenNativeScale) } ?? 1
+        let command = PandoraDisplay.command(ticket.request, scale: scale)
+        #else
         let command = EdgesShell.command(for: ticket.request)
+        #endif
         exchange = Task { @MainActor [weak self] in
             // A start or the end of the run that came before this task began cancelled it: nothing reaches the
             // shell for a boot that is over.
@@ -271,3 +276,143 @@ final class EdgesRuntime {
         }
     }
 }
+
+#if HYPARIUM_PANDORA
+// The phone proof provides system_ext resource packages instead of the
+// platform-signed Lineage helper. Use the same scene, foreground and settle
+// lifecycle. Only this proof's own overlay category can be changed.
+enum PandoraDisplay {
+    struct Profile {
+        let width, y, height: Int
+        let scale: Double
+        var package: String { "local.hyparium.panel.p\(width)y\(y)h\(height)" }
+        var bar: Int { y == 0 ? max(height, Int(44 * scale)) : 2 * y + height }
+    }
+    static let profiles: [Profile] = [
+        Profile(width: 125, y: 14, height: 37, scale: 1),
+        Profile(width: 126, y: 11, height: 37, scale: 1),
+        Profile(width: 95, y: 14, height: 37, scale: 1),
+        Profile(width: 126, y: 20, height: 37, scale: 1),
+        Profile(width: 210, y: 0, height: 32, scale: 1),
+        Profile(width: 230, y: 0, height: 33, scale: 1),
+        Profile(width: 227, y: 0, height: 35, scale: 1),
+        Profile(width: 175, y: 0, height: 38, scale: 1),
+        Profile(width: 162, y: 0, height: 34, scale: 1),
+        Profile(width: 251, y: 28, height: 73, scale: 2),
+        Profile(width: 251, y: 23, height: 73, scale: 2),
+        Profile(width: 190, y: 28, height: 73, scale: 2),
+        Profile(width: 251, y: 40, height: 73, scale: 2),
+        Profile(width: 420, y: 0, height: 64, scale: 2),
+        Profile(width: 460, y: 0, height: 66, scale: 2),
+        Profile(width: 454, y: 0, height: 70, scale: 2),
+        Profile(width: 350, y: 0, height: 76, scale: 2),
+        Profile(width: 324, y: 0, height: 68, scale: 2),
+        Profile(width: 188, y: 21, height: 55, scale: 1.5),
+        Profile(width: 188, y: 17, height: 55, scale: 1.5),
+        Profile(width: 142, y: 21, height: 55, scale: 1.5),
+        Profile(width: 188, y: 30, height: 55, scale: 1.5),
+        Profile(width: 315, y: 0, height: 48, scale: 1.5),
+        Profile(width: 345, y: 0, height: 50, scale: 1.5),
+        Profile(width: 341, y: 0, height: 53, scale: 1.5),
+        Profile(width: 263, y: 0, height: 57, scale: 1.5),
+        Profile(width: 243, y: 0, height: 51, scale: 1.5),
+        Profile(width: 314, y: 35, height: 92, scale: 2.5),
+        Profile(width: 314, y: 28, height: 92, scale: 2.5),
+        Profile(width: 237, y: 35, height: 92, scale: 2.5),
+        Profile(width: 314, y: 50, height: 92, scale: 2.5),
+        Profile(width: 525, y: 0, height: 80, scale: 2.5),
+        Profile(width: 575, y: 0, height: 83, scale: 2.5),
+        Profile(width: 568, y: 0, height: 88, scale: 2.5),
+        Profile(width: 438, y: 0, height: 95, scale: 2.5),
+        Profile(width: 405, y: 0, height: 85, scale: 2.5),
+        Profile(width: 376, y: 42, height: 110, scale: 3.0),
+        Profile(width: 376, y: 34, height: 110, scale: 3.0),
+        Profile(width: 284, y: 42, height: 110, scale: 3.0),
+        Profile(width: 376, y: 60, height: 110, scale: 3.0),
+        Profile(width: 630, y: 0, height: 96, scale: 3.0),
+        Profile(width: 690, y: 0, height: 99, scale: 3.0),
+        Profile(width: 681, y: 0, height: 105, scale: 3.0),
+        Profile(width: 525, y: 0, height: 114, scale: 3.0),
+        Profile(width: 486, y: 0, height: 102, scale: 3.0),
+    ]
+    static func profile(_ top: EdgesBody.Top, scale: Double) -> Profile? {
+        guard top.anchor == .centre, abs(top.x) <= 2 else { return nil }
+        let wantWidth = top.width + max(0, 2 * abs(top.x) - 1)
+        let eligible = profiles.filter {
+            $0.scale == scale && ($0.y == 0) == (top.y == 0) &&
+            $0.width + $0.width % 2 >= wantWidth && $0.width - top.width <= Int(26 * scale) &&
+            abs($0.y - top.y) <= 1 && $0.y + $0.height >= top.y + top.height &&
+            $0.y + $0.height - top.y - top.height <= Int(6 * scale)
+        }
+        return eligible.min { $0.width < $1.width }
+    }
+
+    static func command(_ request: EdgesRequest, scale: Double) -> String {
+        let panel: Profile?
+        if let top = request.payload.body?.top {
+            guard let found = profile(top, scale: scale) else { return "echo unrecognized; exit 14" }
+            panel = found
+        } else { panel = nil }
+        let desired = panel?.package ?? ""
+        let spacing = "local.hyparium.panel.spacing"
+        let islandProfile = panel.flatMap { shape in
+            shape.y > 0 ? "p\(shape.width)y\(shape.y)h\(shape.height)" : nil
+        } ?? ""
+        let expected = EdgesAnswer(subject: .request(request.id), generation: request.generation,
+            digest: request.payload == .off ? .off : .value(request.payload.digest),
+            state: request.payload == .off ? .off : .applied)
+        let apply = request.mode == .apply ? "1" : "0"
+        let path = panel.map {
+            let x = ($0.width+1)/2
+            return "M -\(x),\($0.y) H \(x) V \($0.y+$0.height) H -\(x) Z"
+        } ?? ""
+        return """
+        [ "$(getprop ro.product.device)" = pandora ] && [ "$(am get-current-user)" = 0 ] || exit 15
+        wanted='\(desired)'
+        current() { cmd overlay list --user 0 android | awk '$1=="[x]" && $2 ~ /^local[.]hyparium[.]panel[.]p[0-9]+y[0-9]+h[0-9]+$/ {print $2}'; }
+        spacing() { cmd overlay list --user 0 com.android.systemui | grep -Fq '[x] \(spacing)'; }
+        before=$(current)
+        if [ '\(apply)' = 1 ]; then
+          if ! spacing; then
+            cmd overlay enable --user 0 \(spacing) >/dev/null || exit 16
+            cmd overlay set-priority --user 0 \(spacing) highest >/dev/null || exit 17
+          fi
+          if [ "$before" != "$wanted" ]; then
+            if [ -n "$wanted" ]; then
+              cmd overlay enable-exclusive --user 0 --category "$wanted" >/dev/null || exit 18
+              cmd overlay set-priority --user 0 "$wanted" highest >/dev/null || exit 19
+            else
+              for item in $before; do cmd overlay disable --user 0 "$item" >/dev/null || exit 20; done
+            fi
+          fi
+        fi
+        profile='\(islandProfile)'
+        pair() {
+          target="$1"
+          group="$2"
+          active=$(cmd overlay list --user 0 "$target" | awk -v prefix="local.hyparium.island.$group." '$1=="[x]" && index($2,prefix)==1 {print $2}')
+          if [ -n "$profile" ]; then
+            pkg="local.hyparium.island.$group.$profile"
+            if [ "$active" != "$pkg" ]; then
+              cmd overlay enable-exclusive --user 0 --category "$pkg" >/dev/null || return 1
+              cmd overlay set-priority --user 0 "$pkg" highest >/dev/null || return 1
+            fi
+          else
+            for item in $active; do cmd overlay disable --user 0 "$item" >/dev/null || return 1; done
+          fi
+        }
+        if [ '\(apply)' = 1 ]; then
+          pair com.android.systemui system || exit 25
+          pair miui.systemui.plugin plugin || exit 26
+        fi
+        spacing || exit 21
+        [ "$(current)" = "$wanted" ] || exit 22
+        if [ -n "$wanted" ]; then
+          cmd overlay lookup --user 0 android android:string/config_mainBuiltInDisplayCutout | grep -Fq '\(path)' || exit 23
+          if [ "$(getprop sys.boot_completed)" != 1 ]; then exit 24; fi
+        fi
+        echo '\(expected.line)'
+        """
+    }
+}
+#endif

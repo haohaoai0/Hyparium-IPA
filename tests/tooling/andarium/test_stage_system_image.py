@@ -307,6 +307,23 @@ class HyperOSImageTests(unittest.TestCase):
     def embed(self):
         return run_script(self.script, "--output", str(self.output))
 
+    def test_pandora_stages_only_pinned_files_and_signature_without_fallback(self):
+        os.environ["HYPARIUM_SYSTEM"] = "pandora"
+        self.assertNotEqual(self.embed().returncode, 0)
+        self.assertFalse(self.output.exists())
+        self.link.with_name("hyperos-pandora").symlink_to(self.source, target_is_directory=True)
+        config = self.script.parents[1] / "Config"
+        pins = json.loads((config / "HyperOS.json").read_bytes())
+        (config / "Pandora.json").write_text(json.dumps({"files": pins}))
+        (config / "Pandora.sig").write_bytes(b"fixture")
+        (self.source / "data.img").write_bytes(b"private")
+        result = self.embed()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(tree(self.output)), set(self.files) | {"Pandora.json", "Pandora.sig"})
+        (self.source / "guest/system.img").write_bytes(b"damaged")
+        self.assertNotEqual(self.embed().returncode, 0)
+        self.assertEqual((self.output / "guest/system.img").read_bytes(), SYSTEM_DISK)
+
     def test_default_build_prefers_hyperos_independently_of_the_upstream_selection(self):
         with mock.patch.dict(os.environ, ANDARIUM_SYSTEM="lineageos"):
             os.environ.pop("HYPARIUM_SYSTEM", None)

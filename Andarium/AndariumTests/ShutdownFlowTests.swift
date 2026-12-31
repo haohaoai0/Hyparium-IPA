@@ -113,7 +113,7 @@ struct ShutdownFlowTests {
                 #expect(model.runEnd.poweredOff)
                 #expect(model.plan == .normal)
                 if boot == 1 {
-                    // Erase shows the host allocation. Home shows Android's filesystem use.
+                    // Home and Erase show Android filesystem usage. Snapshots also show host allocation.
                     let disk = directory.appendingPathComponent(InstanceFiles.dataDisk)
                     let held = try URL(fileURLWithPath: disk.path).resourceValues(forKeys: [.fileAllocatedSizeKey])
                     let onDisk = UInt64(held.fileAllocatedSize ?? 0)

@@ -81,7 +81,7 @@ public struct Guest: Equatable, Codable, Sendable {
 
     // Measured when the guest is loaded; never stored.
 
-    /// Space allocated to the image on the host, used by erase and snapshot screens.
+    /// Space allocated to the image on the host, shown separately on the snapshot space page.
     public var usedBytes: UInt64 = 0
     /// Filesystem use on the stopped disk, independent of the image allocation.
     /// A nil reading must not be shown as zero or as a full image.
@@ -158,12 +158,20 @@ public struct Guest: Equatable, Codable, Sendable {
         localDiscovery = (try? values.decodeIfPresent(Bool.self, forKey: .localDiscovery)) ?? false
     }
 
+    public var usedGiB: Double { Double(usedBytes) / Double(Limits.bytesPerGiB) }
+
     /// The capacity the next start runs with.
     public var effectiveCapacityGiB: Int { pendingCapacityGiB ?? capacityGiB }
 
     /// That capacity in bytes, for screens that state sizes beside the host's
     /// own figures.
     public var effectiveCapacityBytes: UInt64 { UInt64(max(effectiveCapacityGiB, 0)) * Limits.bytesPerGiB }
+
+    /// What is left of the current capacity, never below zero.
+    public var freeBytes: UInt64 {
+        let capacity = UInt64(max(capacityGiB, 0)) * Limits.bytesPerGiB
+        return capacity > usedBytes ? capacity - usedBytes : 0
+    }
 
     /// Storage only grows, up to the largest capacity there is.
     public var canGrow: Bool { effectiveCapacityGiB < Limits.capacityRangeGiB.upperBound }

@@ -125,11 +125,15 @@ public struct ReleaseIdentity: Equatable, Sendable {
             maximumGiB: maximum, isUnsignedProof: manifest["acceptance"] as? String == "unsigned-proof"
         )
         if isUnsignedProof, let producer = manifest["producer"] as? [String: Any],
-           let staging = manifest["proof_staging"] as? [String: Any],
-           producer["system_disk_sha256"] as? String == sha, staging["staged_disk_sha256"] as? String == sha {
+           let staging = manifest["proof_staging"] as? [String: Any] {
             usesFixedLandscapePanel = producer["panel_input"] as? String == "natural-portrait-rot270-v1"
+                && producer["system_disk_sha256"] as? String == sha
+                && staging["staged_disk_sha256"] as? String == sha
                 && id == "unsigned-proof-hyperos-piano-" + sha.prefix(12)
-            usesHyperOSPowerKey = usesFixedLandscapePanel || id == "unsigned-proof-hyperos-pandora-" + sha.prefix(12)
+            usesHyperOSPowerKey = usesFixedLandscapePanel || (
+                id == "unsigned-proof-hyperos-pandora-" + sha.prefix(12)
+                && producer["system_disk_sha256"] as? String == sha
+                && staging["staged_disk_sha256"] as? String == sha)
         }
     }
 

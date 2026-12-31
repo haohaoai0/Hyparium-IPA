@@ -236,7 +236,11 @@
           "script": [
             "case \"$CONFIGURATION\" in Release|AltStore) ;; *) exit 0 ;; esac",
             "[ \"$ACTION\" = install ] || exit 0",
-            "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-embedded-artifacts.py\" --app \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" --android-release --kernel android --aot --acknowledgements &&",
+            "if [ \"$HYPARIUM_SYSTEM\" = pandora ]; then",
+            "  /usr/bin/env python3 -B \"$SRCROOT/scripts/check-pandora.py\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\"",
+            "else",
+            "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-embedded-artifacts.py\" --app \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" --android-release --kernel android --aot --acknowledgements",
+            "fi &&",
             "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-no-fexcore.py\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" &&",
             "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-no-x86-engine.py\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" &&",
             "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-no-aot-diagnostics.py\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" &&",
@@ -281,7 +285,7 @@
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait",
         "INFOPLIST_OTHER_PREPROCESSOR_FLAGS": "-traditional -undef",
         "INFOPLIST_PREPROCESS": "YES",
-        "INFOPLIST_PREPROCESSOR_DEFINITIONS": "$(FEEDBACK_PLIST_DEFINITION) $(FOLLOW_X_PLIST_DEFINITION) $(UPDATE_PLIST_DEFINITION) $(DISTRIBUTION_PLIST_DEFINITION)",
+        "INFOPLIST_PREPROCESSOR_DEFINITIONS": "$(SYSTEM_PLIST_$(HYPARIUM_SYSTEM)) $(FEEDBACK_PLIST_DEFINITION) $(FOLLOW_X_PLIST_DEFINITION) $(UPDATE_PLIST_DEFINITION) $(DISTRIBUTION_PLIST_DEFINITION)",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
           "@executable_path/Frameworks",

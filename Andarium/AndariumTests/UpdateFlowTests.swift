@@ -781,6 +781,7 @@ final class UpdateFlowTests {
         #expect(model.phase == .home)
         #expect(model.guest?.usedBytes == driver.diskUsedBytes)
         #expect(model.guest?.dataUsedBytes == driver.dataUsedBytes)
+        #expect(model.guest?.freeBytes == 8 * Limits.bytesPerGiB - driver.diskUsedBytes)
 
         let (failed, other) = self.model(plan: .normal)
         failed.start(.normal)

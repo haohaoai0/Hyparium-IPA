@@ -182,10 +182,8 @@ sensor. The absolute mouse scales in the displayed orientation before
 mapping to the natural panel. A turn ends its old contact and clears any
 pending hover. Touch and stylus use the fixed panel mount directly.
 
-The Piano tablet and Pandora phone share the HyperOS power key when their
-release IDs and disk hashes match. Only Piano uses the fixed panel. In a
-normal session Power stays down while the finger rests on it. The keys
-stay open. After 12 seconds the host releases Power
+In a normal run of this image, Power stays down in Android while the finger
+rests on it. The keys stay open. After 12 seconds the host releases Power
 before asking whether to shut down. Only confirmation requests an orderly
 guest shutdown through the existing internal connection.
 
@@ -254,9 +252,30 @@ disk layout and any declared root files. A failed check stops the build
 and preserves the previous copy. An explicit `--release` still prepares
 an upstream image separately.
 
-The current [HyperOS image](#hyperos-proof-images) retains its `unsigned-proof`
+The default developer [HyperOS image](#hyperos-proof-images) retains its `unsigned-proof`
 identity. Use a fresh or [isolated development instance](#isolated-development-builds).
 Release and AltStore archive checks reject unsigned proofs.
+
+The phone release uses a separate, explicit `HYPARIUM_SYSTEM=pandora` Xcode
+build setting. It requires the four files under `.build/hyperos-pandora` and
+the kernel artifact at `.build/pandora-kernel`. Package the Android device
+runtime from the clean release commit with
+`Kernarium/scripts/package-ios-frameworks.sh --runtimes android --pandora --sdk device`.
+This product selects the pinned kernel with AOT off and rejects custom arguments.
+The [publisher manifest](Config/Pandora.json) pins both inputs and the notices.
+[sign-pandora.swift](scripts/sign-pandora.swift) signs the exact manifest bytes
+on the publisher's Mac. Keep the signing key in the login keychain. Review a
+new manifest and update its pinned digest in the [verifier](Andarium/Live/PandoraRelease.swift)
+for each system release. The device checks metadata at launch and hashes the
+disk before each boot. A missing signature or any mismatch fails closed.
+
+The [Pandora archive check](scripts/check-pandora.py) uses that same verifier
+and checks the kernel, runtime configuration and notices before the common
+archive checks. The inner Android manifest keeps its original unsigned proof
+identity and instance isolation. The outer signature authenticates the port
+as packaged by Hyparium. It conveys neither OEM certification nor distribution
+rights. A self-signed application can replace its own verifier, so recipients
+should also verify the IPA digest through a trusted channel.
 
 Frameworks write to `.build/kernarium-xcframeworks` (shared with Kernarium).
 `UmlArm64Aot.xcframework` is packaged for Simulator runtimes from the accepted
@@ -486,7 +505,8 @@ controls are gated on runtime `Capabilities`.
   pending resizes apply at the next start (`Lifecycle.start`).
   Home, startup and resize show the stopped userdata filesystem's used
   bytes against the configured capacity. An unreadable or unclean filesystem
-  leaves use unknown. Erase and snapshot sizes refer to host allocation.
+  leaves use unknown. The erase row shows the same filesystem usage. The
+  snapshot space page lists host disk image allocation separately.
   `InstanceRules.decide` enforces the
   [guest instance contract](../android/lineage-24/README.md#guest-instance-storage),
   cloning `data.img` across updates until the updated Android boots. Erasing a
