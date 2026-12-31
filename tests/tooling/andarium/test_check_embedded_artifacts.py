@@ -2548,7 +2548,7 @@ class BuildPhaseTests(unittest.TestCase):
         # Joined to the checks before it: a refusal of any one stops the archive.
         lines = [line for line in self.script.splitlines() if "check-" in line]
         self.assertEqual(len(lines), 6, lines)
-        self.assertIn('if [ "$HYPARIUM_SYSTEM" = pandora ]; then', self.script)
+        self.assertIn('if [ "$HYPARIUM_SYSTEM" = pandora ] || [ "$HYPARIUM_SYSTEM" = piano ]; then', self.script)
         self.assertIn("check-pandora.py", lines[0])
         self.assertIn("check-embedded-artifacts.py", lines[1])
         self.assertIn(lines[0] + "\nelse\n" + lines[1] + "\nfi &&\n" + lines[2], self.script)

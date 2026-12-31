@@ -256,13 +256,18 @@ The default developer [HyperOS image](#hyperos-proof-images) retains its `unsign
 identity. Use a fresh or [isolated development instance](#isolated-development-builds).
 Release and AltStore archive checks reject unsigned proofs.
 
-The phone release uses a separate, explicit `HYPARIUM_SYSTEM=pandora` Xcode
-build setting. It requires the four files under `.build/hyperos-pandora` and
-the kernel artifact at `.build/pandora-kernel`. Package the Android device
+Select the signed image explicitly in Xcode. Set `HYPARIUM_SYSTEM=pandora`
+for iPhone with [Pandora](Config/Pandora.json) and `.build/hyperos-pandora`,
+or `HYPARIUM_SYSTEM=piano` for iPad with [Piano](Config/Piano.json) and
+`.build/hyperos-piano`. The tablet uses the signed panel layout and excludes
+the phone overlay and initial display sizing. Both use the same in-app
+filenames `Pandora.json` and `Pandora.sig`, with a separate digest compiled
+into each client. The two targets share the kernel artifact at
+`.build/pandora-kernel`. Package the Android device
 runtime from the clean release commit with
 `Kernarium/scripts/package-ios-frameworks.sh --runtimes android --pandora --sdk device`.
 This product selects the pinned kernel with AOT off and rejects custom arguments.
-The [publisher manifest](Config/Pandora.json) pins both inputs and the notices.
+Each publisher manifest pins both inputs and the notices.
 [sign-pandora.swift](scripts/sign-pandora.swift) signs the exact manifest bytes
 on the publisher's Mac. Keep the signing key in the login keychain. Review a
 new manifest and update its pinned digest in the [verifier](Andarium/Live/PandoraRelease.swift)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Verify the signed phone port, its device runtime and the host before archiving."""
+"""Verify the selected signed HyperOS port, its device runtime and the host before archiving."""
 
 import hashlib
 import json
@@ -22,7 +22,9 @@ def require(condition, message):
         raise SystemExit(f"error: Pandora: {message}")
 
 
-def verify_image(folder):
+def verify_image(folder, system):
+    require(system in ("pandora", "piano"), "unknown signed image")
+    flags = ["-D", "HYPARIUM_PIANO"] if system == "piano" else []
     # Compile exactly the implementation the device uses, targeting the Mac
     # even when called from an iphoneos build phase.
     env = {key: os.environ[key] for key in ("HOME", "PATH", "TMPDIR", "DEVELOPER_DIR") if key in os.environ}
@@ -31,14 +33,16 @@ def verify_image(folder):
         subprocess.run(
             [
                 "xcrun", "--sdk", "macosx", "swiftc", "-O", "-parse-as-library",
-                "-D", "HYPARIUM_PANDORA", "-D", "PANDORA_CHECK",
+                "-D", "HYPARIUM_PANDORA", "-D", "PANDORA_CHECK", *flags,
                 ANDARIUM / "Andarium/Live/PandoraRelease.swift", "-o", verifier,
             ],
             env=env, check=True, timeout=90,
         )
         subprocess.run([verifier, folder], env=env, check=True, timeout=180)
-    for name in ("Pandora.json", "Pandora.sig"):
-        require((folder / name).read_bytes() == (ANDARIUM / "Config" / name).read_bytes(), name)
+    for suffix in ("json", "sig"):
+        name = f"Pandora.{suffix}"
+        source = ANDARIUM / "Config" / f"{system.capitalize()}.{suffix}"
+        require((folder / name).read_bytes() == source.read_bytes(), name)
     release = json.loads((folder / "Pandora.json").read_bytes())
     allowed = set(release["files"]) | {"Pandora.json", "Pandora.sig"}
     for item in folder.rglob("*"):
@@ -86,7 +90,9 @@ def verify_runtime(app, release):
     require(hashlib.sha256((app / "andarium-system/Pandora.json").read_bytes()).hexdigest().encode() in host,
             "host does not pin this signed release")
     for data in (host, binary.read_bytes()):
-        for token in (b"HostTransitionCapture", b"PhoneCheck", b"PhoneBench", b"PhonePanel ",
+        if release["format"] == "hyparium-piano-v1":
+            require(b"getprop ro.product.device" not in data, "phone overlay in tablet release")
+        for token in (b"HostTransitionCapture", b"PhoneCheck", b"PhoneBench", b"PhonePanel ", b"HyperOSMSL9",
                       b"VMTEST_LOCAL_PROBE", b"ANDARIUM_LOCAL_CHECK", b"HyperOSPandora80",
                       b"HYPARIUM_SCROLL_AUDIT", b"HostScrollWindow", b"PandoraPane",
                       b"ANDARIUM_INPUT_PROBE", b"ANDARIUM_ERASE", b"ANDARIUM_GUEST_INSTANCE"):
@@ -96,11 +102,15 @@ def verify_runtime(app, release):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--kernel":
-        descriptor = json.loads((ANDARIUM / "Config/Pandora.json").read_bytes())
-        print(accepted_kernel(Path(sys.argv[2]), descriptor))
+        # The runtime is shared by both signed variants.
+        for name in ("Pandora", "Piano"):
+            descriptor = json.loads((ANDARIUM / "Config" / f"{name}.json").read_bytes())
+            kernel = accepted_kernel(Path(sys.argv[2]), descriptor)
+        print(kernel)
         sys.exit(0)
     application = Path(sys.argv[1])
     require(not subprocess.check_output(["git", "-C", ROOT, "status", "--porcelain"], timeout=30),
             "archive requires a clean source tree")
-    verify_runtime(application, verify_image(application / "andarium-system"))
-    print("Verified Pandora release, kernel, runtime flags, acknowledgements and host")
+    system = os.environ.get("HYPARIUM_SYSTEM", "pandora")
+    verify_runtime(application, verify_image(application / "andarium-system", system))
+    print(f"Verified {system.capitalize()} release, kernel, runtime flags, acknowledgements and host")

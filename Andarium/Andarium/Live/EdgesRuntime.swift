@@ -237,7 +237,7 @@ final class EdgesRuntime {
         publish()
         guard let ticket else { return }
         lastTold = (ticket.request.payload, model?.screen?.window.size)
-        #if HYPARIUM_PANDORA
+        #if HYPARIUM_PANDORA && !HYPARIUM_PIANO
         let scale = model.flatMap { $0.resolution.resolved(nativeScale: $0.screenNativeScale) } ?? 1
         let command = PandoraDisplay.command(ticket.request, scale: scale)
         #else
@@ -277,7 +277,7 @@ final class EdgesRuntime {
     }
 }
 
-#if HYPARIUM_PANDORA
+#if HYPARIUM_PANDORA && !HYPARIUM_PIANO
 // The phone proof provides system_ext resource packages instead of the
 // platform-signed Lineage helper. Use the same scene, foreground and settle
 // lifecycle. Only this proof's own overlay category can be changed.

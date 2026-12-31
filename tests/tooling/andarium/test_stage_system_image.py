@@ -308,18 +308,34 @@ class HyperOSImageTests(unittest.TestCase):
         return run_script(self.script, "--output", str(self.output))
 
     def test_pandora_stages_only_pinned_files_and_signature_without_fallback(self):
-        os.environ["HYPARIUM_SYSTEM"] = "pandora"
-        self.assertNotEqual(self.embed().returncode, 0)
-        self.assertFalse(self.output.exists())
-        self.link.with_name("hyperos-pandora").symlink_to(self.source, target_is_directory=True)
+        self.check_signed_image("pandora", "piano")
+
+    def test_piano_stages_only_pinned_files_and_signature_without_fallback(self):
+        self.check_signed_image("piano", "pandora")
+
+    def check_signed_image(self, system, other):
+        os.environ["HYPARIUM_SYSTEM"] = system
         config = self.script.parents[1] / "Config"
         pins = json.loads((config / "HyperOS.json").read_bytes())
-        (config / "Pandora.json").write_text(json.dumps({"files": pins}))
-        (config / "Pandora.sig").write_bytes(b"fixture")
+        for variant in (system, other):
+            manifest = {"format": f"hyparium-{variant}-v1", "files": pins}
+            (config / f"{variant.capitalize()}.json").write_text(json.dumps(manifest))
+            (config / f"{variant.capitalize()}.sig").write_bytes(variant.encode())
+        self.link.with_name(f"hyperos-{other}").symlink_to(self.source, target_is_directory=True)
+        self.assertNotEqual(self.embed().returncode, 0)
+        self.assertFalse(self.output.exists())
+        self.link.with_name(f"hyperos-{system}").symlink_to(self.source, target_is_directory=True)
         (self.source / "data.img").write_bytes(b"private")
         result = self.embed()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(set(tree(self.output)), set(self.files) | {"Pandora.json", "Pandora.sig"})
+        self.assertEqual((self.output / "Pandora.sig").read_bytes(), system.encode())
+        descriptor = config / f"{system.capitalize()}.json"
+        self.assertEqual((self.output / "Pandora.json").read_bytes(), descriptor.read_bytes())
+        saved = descriptor.read_bytes()
+        descriptor.write_bytes((config / f"{other.capitalize()}.json").read_bytes())
+        self.assertNotEqual(self.embed().returncode, 0)
+        descriptor.write_bytes(saved)
         (self.source / "guest/system.img").write_bytes(b"damaged")
         self.assertNotEqual(self.embed().returncode, 0)
         self.assertEqual((self.output / "guest/system.img").read_bytes(), SYSTEM_DISK)

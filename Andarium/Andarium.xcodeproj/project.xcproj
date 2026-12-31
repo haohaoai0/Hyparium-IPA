@@ -236,7 +236,7 @@
           "script": [
             "case \"$CONFIGURATION\" in Release|AltStore) ;; *) exit 0 ;; esac",
             "[ \"$ACTION\" = install ] || exit 0",
-            "if [ \"$HYPARIUM_SYSTEM\" = pandora ]; then",
+            "if [ \"$HYPARIUM_SYSTEM\" = pandora ] || [ \"$HYPARIUM_SYSTEM\" = piano ]; then",
             "  /usr/bin/env python3 -B \"$SRCROOT/scripts/check-pandora.py\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\"",
             "else",
             "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-embedded-artifacts.py\" --app \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" --android-release --kernel android --aot --acknowledgements",

@@ -780,31 +780,36 @@ def embed_lineageos(output: Path | None, artifact: Path | None) -> None:
     print(f"verified LineageOS {manifest['release_id']}: {output or source}")
 
 
-def embed_pandora(output: Path | None, artifact: Path | None) -> None:
-    """Stage the phone port and its detached publisher signature atomically."""
+def embed_signed(system: str, output: Path | None, artifact: Path | None) -> None:
+    """Stage the selected port and its detached publisher signature atomically."""
     if artifact is not None:
-        raise StageError("the Pandora release has no AOT artifact")
-    source = (ROOT / ".build/hyperos-pandora").resolve()
+        raise StageError("signed HyperOS releases have no AOT artifact")
+    source = (ROOT / f".build/hyperos-{system}").resolve()
+    descriptor = system.capitalize()
     config = ROOT / "Andarium/Config"
-    pins = read_strict_json(config / "Pandora.json")["files"]
+    manifest = read_strict_json(config / f"{descriptor}.json")
+    if manifest.get("format") != f"hyparium-{system}-v1":
+        raise StageError(f"wrong signed descriptor for {system}")
+    pins = manifest["files"]
     if set(pins) != set(FILES):
-        raise StageError("incomplete Pandora descriptor")
+        raise StageError(f"incomplete {descriptor} descriptor")
 
     def verify(folder: Path) -> None:
         for name in FILES:
             path = magisk_image.real_path_below(folder, name, StageError)
             if sha256_of(path) != pins[name]:
-                raise StageError(f"Pandora digest mismatch: {name}")
+                raise StageError(f"{descriptor} digest mismatch: {name}")
         if output is not None:
-            for name in ("Pandora.json", "Pandora.sig"):
-                copy(config / name, folder / name)
+            # Both 102 clients use these names inside the application bundle.
+            for suffix in ("json", "sig"):
+                copy(config / f"{descriptor}.{suffix}", folder / f"Pandora.{suffix}")
 
     if output is None:
         verify(source)
     else:
         check_destination(source, output)
         stage(source, output, check=verify)
-    print("Pandora image digests verified")
+    print(f"{descriptor} image digests verified")
 
 
 def embed_hyperos(output: Path | None, artifact: Path | None) -> None:
@@ -856,7 +861,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--acceptance", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--releases", type=Path, help=argparse.SUPPRESS)
     parser.add_argument(
-        "--system", choices=("auto", "hyperos", "lineageos", "pandora"),
+        "--system", choices=("auto", "hyperos", "lineageos", "pandora", "piano"),
         help="verify a developer image, or copy it to --output (auto prefers pinned HyperOS)",
     )
     parser.add_argument(
@@ -880,16 +885,16 @@ def main(argv: list[str] | None = None) -> int:
             raise StageError("--system cannot be combined with release or proof options")
         system = arguments.system or os.environ.get("HYPARIUM_SYSTEM", "auto")
         if system is not None and not arguments.unsigned_proof and not any(upstream):
-            if system not in ("auto", "hyperos", "lineageos", "pandora"):
-                raise StageError("HYPARIUM_SYSTEM must be auto, hyperos, pandora or lineageos")
+            if system not in ("auto", "hyperos", "lineageos", "pandora", "piano"):
+                raise StageError("HYPARIUM_SYSTEM must be auto, hyperos, pandora, piano or lineageos")
             if system == "auto" and not (HYPEROS_SYSTEM / SYSTEM_DISK).exists():
                 print(
                     "warning: HyperOS image unavailable, falling back to LineageOS",
                     file=sys.stderr,
                 )
                 system = "lineageos"
-            if system == "pandora":
-                embed_pandora(arguments.output, arguments.aot_artifact)
+            if system in ("pandora", "piano"):
+                embed_signed(system, arguments.output, arguments.aot_artifact)
                 return 0
             embed = embed_lineageos if system == "lineageos" else embed_hyperos
             embed(arguments.output, arguments.aot_artifact)
