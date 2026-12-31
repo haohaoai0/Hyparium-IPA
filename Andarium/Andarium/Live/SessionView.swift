@@ -11,7 +11,6 @@ struct SessionView: View {
     let mode: StartMode
     @State private var showPowerActions = false
     @State private var powerPending = false
-    @State private var askedFromSettings = false
     @State private var powerFailed = false
 
     var body: some View {
@@ -55,15 +54,7 @@ struct SessionView: View {
             .persistentSystemOverlays(.visible)
             // The model knows Settings is open, because the guest gives the
             // sheet the keys meanwhile (`GuestLayer`).
-            .sessionSettings(
-                isPresented: $model.sessionSettingsOpen, large: false, model: model,
-                powerPrompt: mode == .normal && runtime?.usesHyperOSPowerKey == true ? $askedFromSettings : nil,
-                didDismiss: {
-                    guard askedFromSettings else { return }
-                    askedFromSettings = false
-                    guard !powerPending, runtime?.runActive == true else { return }
-                    showPowerActions = true
-                })
+            .sessionSettings(isPresented: $model.sessionSettingsOpen, large: false, model: model)
             // The screen over the session says why the guest is paused, and a
             // sheet would cover it.
             .onChange(of: model.spacePause != nil) { _, paused in
