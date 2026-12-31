@@ -81,8 +81,15 @@ public struct Guest: Equatable, Codable, Sendable {
 
     // Measured when the guest is loaded; never stored.
 
-    /// Data the guest has written: the space its storage occupies.
+    /// Space allocated to the image on the host, used by erase and snapshot screens.
     public var usedBytes: UInt64 = 0
+    /// Filesystem use on the stopped disk, independent of the image allocation.
+    /// A nil reading must not be shown as zero or as a full image.
+    public var dataUsedBytes: UInt64? = 0
+
+    public var dataUsedGiB: Double? {
+        dataUsedBytes.map { Double($0) / Double(Limits.bytesPerGiB) }
+    }
 
     private enum CodingKeys: String, CodingKey {
         case cores, memoryMiB, capacityGiB, pendingCapacityGiB, microphone
@@ -115,6 +122,7 @@ public struct Guest: Equatable, Codable, Sendable {
         self.portForwardingOn = portForwardingOn
         self.screenReader = screenReader
         self.usedBytes = usedBytes
+        self.dataUsedBytes = usedBytes
     }
 
     public init(from decoder: Decoder) throws {
@@ -200,6 +208,7 @@ public struct Guest: Equatable, Codable, Sendable {
         guest.capacityGiB = effectiveCapacityGiB
         guest.pendingCapacityGiB = nil
         guest.usedBytes = 0
+        guest.dataUsedBytes = 0
         // The data held the Magisk app and what it was given: the choice stays
         // and the application's memory of them goes.
         guest.root.attention = nil

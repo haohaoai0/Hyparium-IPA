@@ -17,7 +17,12 @@ import UniformTypeIdentifiers
 /// it ended. It opens at half height, or at the full height. While VoiceOver
 /// runs it has the full height alone, and the screen reader's switch follows
 /// the first sections.
+private extension EnvironmentValues {
+    @Entry var hyperOSPowerPrompt: Binding<Bool>? = nil
+}
+
 struct SessionSettingsSheet: View {
+    @Environment(\.hyperOSPowerPrompt) private var powerPrompt
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var importing = false
@@ -89,6 +94,17 @@ struct SessionSettingsSheet: View {
         NavigationStack(path: fileRoute) {
             ScrollViewReader { proxy in
                 List {
+                    if normalSession, let powerPrompt {
+                        Section {
+                            Button(role: .destructive) {
+                                powerPrompt.wrappedValue = true
+                                dismiss()
+                            } label: {
+                                Label("Shut down", systemImage: "power")
+                            }
+                            .accessibilityIdentifier("hyperos-shutdown")
+                        }
+                    }
                     if offersInstall { apps }
                     if offersRecoveryActions { recoveryControls }
                     if normalSession, model.capabilities.guestFiles, model.fileBrowser != nil { files }
@@ -908,9 +924,13 @@ extension View {
     /// session's environment, and a full-height sheet whose status bar differs
     /// from the session's flips its visibility on every layout until AppKit
     /// ends the application.
-    func sessionSettings(isPresented: Binding<Bool>, large: Bool, model: AppModel) -> some View {
-        sheet(isPresented: isPresented, onDismiss: { model.settingsDismissed() }) {
+    func sessionSettings(
+        isPresented: Binding<Bool>, large: Bool, model: AppModel,
+        powerPrompt: Binding<Bool>? = nil, didDismiss: @escaping () -> Void = {}
+    ) -> some View {
+        sheet(isPresented: isPresented, onDismiss: { model.settingsDismissed(); didDismiss() }) {
             PresentedSessionSettings(large: large, model: model)
+                .environment(\.hyperOSPowerPrompt, powerPrompt)
         }
     }
 }

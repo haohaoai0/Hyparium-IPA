@@ -605,8 +605,33 @@ final class AppModel {
 
     /// How much of the screen the guest takes now: the option in force, with what
     /// the boot's exchanges have come to (`EdgesAreaRule`).
+    #if HYPARIUM_PANDORA
+    // Allocate the final buffer before starting SurfaceFlinger. The persistent
+    // RRO still has to be checked after boot. Failed or unknown requests use
+    // the normal safe-area policy. Never arm a Lineage boot argument here.
+    private var pandoraInitialArea: EdgesAreaRule.Area? {
+        guard displayEdges == 1, edgesLink.outcome == .none, !releaseTakesEdgesAtBoot,
+            let screen, screen.device == .phone, screen.fillsScreen, !screen.pose.folds,
+            sessionDefersBottomEdge, !keyBarGivesRoom else { return nil }
+        switch areaInForce {
+        case .safeArea: return nil
+        case .bottom: return bottomIsSafe ? nil : .bottom
+        case .whole:
+            guard let need = needForArea, let layout = need.layout,
+                layout.guest.height > layout.guest.width,
+                let top = need.payload.body?.top,
+                PandoraDisplay.profile(top, scale: resolution.resolved(nativeScale: screenNativeScale) ?? 1) != nil
+            else { return nil }
+            return .whole
+        }
+    }
+
+    #endif
     var guestAreaKind: EdgesAreaRule.Area {
-        EdgesAreaRule.area(
+        #if HYPARIUM_PANDORA
+        if let initial = pandoraInitialArea { return initial }
+        #endif
+        return EdgesAreaRule.area(
             option: areaInForce, helper: displayEdges >= 1, bottomIsSafe: bottomIsSafe, outcome: edgesLink.outcome,
             covered: edgesLink.covered(needForArea?.payload))
     }
@@ -741,7 +766,12 @@ final class AppModel {
     /// folding iPhone's reading is not complete before its hinge has reported: without it the pose is plain, and the
     /// shape made from it is not the one the display's pose needs.
     func edgesBootAwaitsScene(for mode: StartMode) -> Bool {
-        guard releaseTakesEdgesAtBoot, mode == .normal, displayEdges >= 1, screenArea != .safeArea else { return false }
+        #if HYPARIUM_PANDORA
+        let needsScene = releaseTakesEdgesAtBoot || displayEdges == 1
+        #else
+        let needsScene = releaseTakesEdgesAtBoot
+        #endif
+        guard needsScene, mode == .normal, displayEdges >= 1, screenArea != .safeArea else { return false }
         if FoldReportWait.awaitsHinge(screen) { return true }
         guard edgesNeed == nil else { return false }
         guard let screen else { return true }
@@ -3587,7 +3617,9 @@ final class AppModel {
             plan = .normal
             if firstStart {
                 sessionPreset.guestScreen = .setup
-                guest?.usedBytes = UInt64(2.1 * Double(Limits.bytesPerGiB))
+                let previewUsage = UInt64(2.1 * Double(Limits.bytesPerGiB))
+                guest?.usedBytes = previewUsage
+                guest?.dataUsedBytes = previewUsage
             }
         }
         // A request to open an Android app that started this boot opens now,
@@ -3680,7 +3712,10 @@ final class AppModel {
         lifecycle.grewFromGiB = nil
         // The run changed the data disk: what Home states of the storage is
         // what the disk holds now, not what it held when the guest loaded.
-        if let driver { lifecycle.guest?.usedBytes = driver.measuredUsedBytes() }
+        if let driver {
+            lifecycle.guest?.usedBytes = driver.measuredUsedBytes()
+            lifecycle.guest?.dataUsedBytes = driver.measuredDataUsedBytes()
+        }
         // The failure screen says of a failed start with root that it paused Root.
         let rootWasPaused = guest?.root.paused == true
         rootRunEnded(end)

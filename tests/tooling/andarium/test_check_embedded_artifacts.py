@@ -2547,8 +2547,12 @@ class BuildPhaseTests(unittest.TestCase):
         self.assertIn("check-no-x86-engine.py", self.script)
         # Joined to the checks before it: a refusal of any one stops the archive.
         lines = [line for line in self.script.splitlines() if "check-" in line]
-        self.assertEqual(len(lines), 5, lines)
-        for line in lines[:-1]:
+        self.assertEqual(len(lines), 6, lines)
+        self.assertIn('if [ "$HYPARIUM_SYSTEM" = pandora ]; then', self.script)
+        self.assertIn("check-pandora.py", lines[0])
+        self.assertIn("check-embedded-artifacts.py", lines[1])
+        self.assertIn(lines[0] + "\nelse\n" + lines[1] + "\nfi &&\n" + lines[2], self.script)
+        for line in lines[2:-1]:
             self.assertTrue(line.rstrip().endswith("&&"), line)
 
     def test_a_background_mode_in_info_plist_stops_an_altstore_archive_only(self) -> None:

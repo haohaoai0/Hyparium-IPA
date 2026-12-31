@@ -11,6 +11,7 @@ struct SessionView: View {
     let mode: StartMode
     @State private var showPowerActions = false
     @State private var powerPending = false
+    @State private var askedFromSettings = false
     @State private var powerFailed = false
 
     var body: some View {
@@ -54,7 +55,15 @@ struct SessionView: View {
             .persistentSystemOverlays(.visible)
             // The model knows Settings is open, because the guest gives the
             // sheet the keys meanwhile (`GuestLayer`).
-            .sessionSettings(isPresented: $model.sessionSettingsOpen, large: false, model: model)
+            .sessionSettings(
+                isPresented: $model.sessionSettingsOpen, large: false, model: model,
+                powerPrompt: mode == .normal && runtime?.usesHyperOSPowerKey == true ? $askedFromSettings : nil,
+                didDismiss: {
+                    guard askedFromSettings else { return }
+                    askedFromSettings = false
+                    guard !powerPending, runtime?.runActive == true else { return }
+                    showPowerActions = true
+                })
             // The screen over the session says why the guest is paused, and a
             // sheet would cover it.
             .onChange(of: model.spacePause != nil) { _, paused in
@@ -114,11 +123,14 @@ struct SessionView: View {
 
     private var actions: SideKeyActions {
         var keys = Self.actions(of: model)
-        if mode == .normal, LandscapePanel.active {
+        if mode == .normal, runtime?.usesHyperOSPowerKey == true {
             keys.startPower = StartPowerPress {
                 guard !powerPending, !showPowerActions, !powerFailed, let runtime else { return nil }
                 model.faceIDPersonAsksAgain()
-                return runtime.startPowerPress { showPowerActions = true }
+                return runtime.startPowerPress {
+                    print("HyperOS power confirmation")
+                    showPowerActions = true
+                }
             }
         }
         return keys
