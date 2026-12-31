@@ -1,4 +1,5 @@
 name: Probe Xcode 27 runner
+# Private-repository copy.
 
 on:
   push:
