@@ -47,16 +47,28 @@ def verify_image(folder):
     return release
 
 
+def accepted_kernel(folder, release):
+    kernel = folder.resolve(strict=True)
+    require(release["aot"] is False, "unsupported AOT configuration")
+    require(path_digest(kernel) == release["kernelBundle"], "local kernel differs from release")
+    return kernel
+
+
 def verify_runtime(app, release):
     gate = runpy.run_path(str(ROOT / "scripts/check-embedded-artifacts.py"))
     name = gate["KERNELS"]["android"]["framework"]
     framework = app / "Frameworks" / (name + ".framework")
     stamp = json.loads((framework / "PackagedFrom.json").read_bytes())
     require(stamp["external"]["kernel"] == release["kernelBundle"], "kernel bundle")
-    require(stamp["arguments"] == "--runtimes android --sdk device", "unexpected packaging options")
-    require(stamp["configure"] == ["UML_ANDROID17_KERNEL_ARTIFACT_DIR", "UML_AOT_MODE"], "runtime flags")
-    kernel = (ROOT / ".build/pandora-kernel").resolve(strict=True)
-    require(path_digest(kernel) == release["kernelBundle"], "local kernel differs from release")
+    commit = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], timeout=30).decode().strip()
+    packaged = list((app / "Frameworks").glob("*.framework/PackagedFrom.json"))
+    require({p.parent.stem for p in packaged} == {name, "MesaGallium", "MesaEGL", "KosmicKrisp"},
+            "unexpected framework set")
+    for record in packaged:
+        details = json.loads(record.read_bytes())
+        require(details["arguments"] == "--runtimes android --pandora --sdk device", "runtime product")
+        require(details["commit"] == commit and details["configure"] == [], "runtime inputs")
+    kernel = accepted_kernel(ROOT / ".build/pandora-kernel", release)
     metadata = gate["descriptor_of"](ROOT, gate["KERNELS"]["android"]["metadata"])
     require(metadata["UML_KERNEL_FINAL_TREE"] == release["kernelTree"], "kernel input tree")
     binary = framework / name
@@ -83,6 +95,10 @@ def verify_runtime(app, release):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--kernel":
+        descriptor = json.loads((ANDARIUM / "Config/Pandora.json").read_bytes())
+        print(accepted_kernel(Path(sys.argv[2]), descriptor))
+        sys.exit(0)
     application = Path(sys.argv[1])
     require(not subprocess.check_output(["git", "-C", ROOT, "status", "--porcelain"], timeout=30),
             "archive requires a clean source tree")

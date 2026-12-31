@@ -259,7 +259,9 @@ Release and AltStore archive checks reject unsigned proofs.
 The phone release uses a separate, explicit `HYPARIUM_SYSTEM=pandora` Xcode
 build setting. It requires the four files under `.build/hyperos-pandora` and
 the kernel artifact at `.build/pandora-kernel`. Package the Android device
-runtime from the clean release commit with that artifact and AOT off.
+runtime from the clean release commit with
+`Kernarium/scripts/package-ios-frameworks.sh --runtimes android --pandora --sdk device`.
+This product selects the pinned kernel with AOT off and rejects custom arguments.
 The [publisher manifest](Config/Pandora.json) pins both inputs and the notices.
 [sign-pandora.swift](scripts/sign-pandora.swift) signs the exact manifest bytes
 on the publisher's Mac. Keep the signing key in the login keychain. Review a
