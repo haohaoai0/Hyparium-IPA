@@ -694,6 +694,10 @@ final class LiveRuntime: RuntimeDriver {
         storage.firstBootPending()
     }
 
+    func measuredDataUsedBytes() -> UInt64? {
+        storage.measuredDataUsedBytes()
+    }
+
     func measuredUsedBytes() -> UInt64 {
         storage.measuredUsedBytes()
     }

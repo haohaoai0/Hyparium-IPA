@@ -484,6 +484,9 @@ controls are gated on runtime `Capabilities`.
   `Library/Guest/` for the ordinary one (kept free of spaces for UBD kernel
   arguments, `DiskPath`). The runtime creates and only grows `data.img`;
   pending resizes apply at the next start (`Lifecycle.start`).
+  Home, startup and resize show the stopped userdata filesystem's used
+  bytes against the configured capacity. An unreadable or unclean filesystem
+  leaves use unknown. Erase and snapshot sizes refer to host allocation.
   `InstanceRules.decide` enforces the
   [guest instance contract](../android/lineage-24/README.md#guest-instance-storage),
   cloning `data.img` across updates until the updated Android boots. Erasing a
