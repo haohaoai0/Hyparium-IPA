@@ -11,6 +11,17 @@ import Testing
 struct AcknowledgementsTests {
     private let acknowledgements = Acknowledgements.load()
 
+    @MainActor
+    @Test func sourceLinksDistinguishTheForkFromItsUpstream() {
+        #expect(InfoSheet.projectURL.absoluteString == "https://github.com/mujianwu/Hyparium")
+        #expect(ProjectSources.links.map(\.url.absoluteString) == [
+            "https://github.com/imxieyi/Kernarium/tree/main/Andarium",
+            "https://github.com/imxieyi/Kernarium",
+            "https://github.com/gregkh/linux",
+            "https://github.com/mujianwu/Hyparium-Kernel",
+        ])
+    }
+
     @Test func theBundledResourceDecodes() {
         #expect(acknowledgements.projects.count >= 15)
         #expect(!acknowledgements.groups.isEmpty)

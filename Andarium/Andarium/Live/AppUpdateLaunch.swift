@@ -12,7 +12,7 @@ extension AppEntry {
         model.offersUpdateNotice = UpdateConfiguration(info: info) != nil
     }
 
-    /// The update notice of this launch: a newer version of Andarium, found
+    /// The update notice of this launch: a newer version of Hyparium, found
     /// by one read of the version file the build names. A build that names
     /// none (every Debug build, and a Release build made without the ignored
     /// `GuestHost/Config/Update.local.xcconfig`) has none, and neither has a

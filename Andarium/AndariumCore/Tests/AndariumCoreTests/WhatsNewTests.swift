@@ -472,19 +472,15 @@ struct WhatsNewCatalogTests {
         let releases = try bundledNotes()
         #expect(releases.map(\.build) == releases.map(\.build).sorted(by: >))
         #expect(releases.allSatisfy { !$0.entries.isEmpty })
-        // Every device the notes name is one the code knows: that is what
-        // decoding them proves.
-        let named = releases.flatMap(\.entries).compactMap(\.requirement)
-        #expect(named.contains { $0.device == .pad })
-        // The entry about a feature that only some devices show. Every feature
-        // has one but wide color, which this version does not offer.
-        let unwritten: Set<WhatsNewFeature> = [.wideColor]
-        #expect(Set(named.compactMap(\.feature)) == Set(WhatsNewFeature.allCases).subtracting(unwritten))
+        #expect(releases.map(\.build) == [100])
+        #expect(releases.map(\.version) == ["1.0"])
+        let first = try #require(releases.first)
+        #expect(first.entries.map(\.id) == ["hyparium", "display", "jit", "snapshots", "picture-in-picture"])
+        #expect(first.entries.first?.text?.contains("HyperOS") == true)
+        #expect(first.entries.compactMap(\.requirement) == [WhatsNewRequirement(feature: .jit)])
     }
 
-    /// The file of every build holds no word of the JIT: a build without the
-    /// JIT's file (the AltStore configuration) carries notes that name none, and
-    /// the entry about the update notice declares the feature it is about.
+    /// A distribution without a feature must not advertise it.
     @Test func theNotesOfEveryBuildHoldNoWordOfTheJit() throws {
         let releases = try WhatsNewCatalog.decode(Data(contentsOf: notesFile()))
         let words = releases.flatMap(\.entries).flatMap { [$0.id, $0.title, $0.text ?? ""] + $0.points }
@@ -492,13 +488,6 @@ struct WhatsNewCatalogTests {
             #expect(!words.contains { $0.localizedCaseInsensitiveContains(word) }, Comment(rawValue: word))
         }
         #expect(!releases.flatMap(\.entries).contains { $0.requirement?.feature == .jit })
-        let update = try #require(releases.flatMap(\.entries).first { $0.id == "update-notice" })
-        #expect(update.requirement == WhatsNewRequirement(feature: .updateNotice))
-        // With the file, the entry is where it was: after Screen area, before Keep media playing.
-        let current = try #require(bundledNotes().first { $0.build == 19 })
-        let ids = current.entries.map(\.id)
-        let jit = try #require(ids.firstIndex(of: "jit"))
-        #expect(ids[jit - 1] == "screen-area" && ids[jit + 1] == "keep-media-playing")
     }
 
     /// The file of every build holds no word of the background modes: a build
@@ -513,74 +502,35 @@ struct WhatsNewCatalogTests {
         {
             #expect(!words.contains { $0.localizedCaseInsensitiveContains(word) }, Comment(rawValue: word))
         }
-        let current = try #require(releases.first { $0.build == 19 })
-        #expect(current.entries.map(\.id) == ["screen-area", "send-feedback", "build-19-fixes"])
+        #expect(entries.map(\.id) == ["hyparium", "display", "snapshots"])
     }
 
-    /// Build 19 (version 1.2) offers the two background modes (Keep media
-    /// playing and Picture in Picture), and says so in two entries of its own,
-    /// after the JIT's and before Send feedback's. No earlier build's notes
-    /// name them.
-    @Test func versionOnePointTwoNamesTheTwoBackgroundModes() throws {
-        let releases = try bundledNotes()
-        let current = try #require(releases.first { $0.build == 19 })
-        #expect(current.version.hasPrefix("1.2"))
-        #expect(
-            current.entries.map(\.id) == [
-                "screen-area", "jit", "keep-media-playing", "picture-in-picture", "send-feedback", "build-19-fixes",
-            ])
-        let media = try #require(current.entries.first { $0.id == "keep-media-playing" })
-        #expect(media.title == "Keep media playing" && media.symbol == "music.note")
-        #expect(media.text?.contains("Lock Screen") == true && media.text?.contains("Dynamic Island") == true)
-        let window = try #require(current.entries.first { $0.id == "picture-in-picture" })
-        #expect(window.title == "Picture in Picture" && window.symbol == "pip.fill")
-        #expect(media.requirement == nil && window.requirement == nil)
-        let earlier = releases.filter { $0.build < 19 }
-        let words = earlier.flatMap(\.entries).flatMap { [$0.title, $0.text ?? ""] + $0.points }
-        for word in ["Keep media playing", "Picture in Picture", "Lock Screen", "Dynamic Island"] {
-            let named = words.contains { $0.localizedCaseInsensitiveContains(word) }
-            #expect(!named, Comment(rawValue: word))
-        }
-    }
-
-    /// Build 20 (version 1.3) names its eight features and its fixes, and the JIT's status follows Apple Pencil
-    /// where the JIT's file is bundled and is not in the file of every build. The 1.1 note about 120 Hz sends
-    /// people to Display, where the switch is.
-    @Test func versionOnePointThreeNamesItsFeaturesAndPointsHighRefreshAtDisplay() throws {
-        let current = try #require(bundledNotes().first { $0.build == 20 })
-        #expect(current.version == "1.3 (20)")
-        #expect(
-            current.entries.map(\.id) == [
-                "profiles", "display", "performance", "clipboard", "port-forwarding", "host-speech", "apple-pencil",
-                "jit-status", "security-patch", "build-20-fixes",
-            ])
-        let everyBuild = try WhatsNewCatalog.decode(Data(contentsOf: notesFile()))
-        #expect(
-            try #require(everyBuild.first { $0.build == 20 }).entries.map(\.id) == [
-                "profiles", "display", "performance", "clipboard", "port-forwarding", "host-speech", "apple-pencil",
-                "security-patch", "build-20-fixes",
-            ])
-        // One performance entry in each build, in the same place: the JIT's file words it for the builds that
-        // bundle it, in place of the one the file of every build holds.
-        for (release, text) in [
-            (try #require(everyBuild.first { $0.build == 20 }), "Apps open up to 20% faster than in 1.2."),
-            (
-                current,
-                "Apps open up to 20% faster than in 1.2. With JIT, they open up to 51% faster, and 32-bit apps run up to 91% faster."
-            ),
+    @Test func theOptionalNotesAreIndependent() throws {
+        let base = try Data(contentsOf: notesFile())
+        for (file, ids) in [
+            ("WhatsNewBackground", ["hyparium", "display", "snapshots", "picture-in-picture"]),
+            ("WhatsNewJIT", ["hyparium", "display", "jit", "snapshots"]),
         ] {
-            let performance = release.entries.filter { $0.id == "performance" }
-            #expect(performance.map(\.text) == [text])
-            #expect(performance.allSatisfy { $0.title == "Performance" && $0.requirement == nil })
+            let notes = try WhatsNewCatalog.decode(base, additions: [Data(contentsOf: notesFile(file))])
+            #expect(notes.flatMap(\.entries).map(\.id) == ids)
         }
-        // The speech engine's entry is asked of the Android release, so a release without the engine shows none.
-        let speech = try #require(current.entries.first { $0.id == "host-speech" })
-        #expect(speech.requirement == WhatsNewRequirement(feature: .hostSpeech))
-        #expect(speech.requirement?.isShown(by: { $0 == .hostSpeech }) == true)
-        #expect(speech.requirement?.isShown(by: { _ in false }) == false)
-        let highRefresh = try #require(
-            bundledNotes().first { $0.build == 16 }?.entries.first { $0.id == "high-refresh" })
-        #expect(highRefresh.text?.hasSuffix("turn it on in Display on Home.") == true)
+    }
+
+    @Test func hypariumStartsWithOneHistoryAndDoesNotReannounceIt() throws {
+        let full = try bundledNotes()
+        let pal = try WhatsNewCatalog.decode(Data(contentsOf: notesFile()))
+        for (build, notes) in [(100, full), (101, pal)] {
+            let fresh = WhatsNewRules.launch(
+                releases: notes, record: nil, currentBuild: build, hasGuest: false, offers: { _ in true })
+            #expect(fresh.pending.isEmpty && fresh.record.seenBuild == build)
+            let upgrade = WhatsNewRules.launch(
+                releases: notes, record: WhatsNewRecord(seenBuild: 87), currentBuild: build,
+                hasGuest: true, offers: { _ in true })
+            #expect(upgrade.pending == notes)
+            let seen = WhatsNewRules.launch(
+                releases: notes, record: fresh.record, currentBuild: build + 1, hasGuest: true, offers: { _ in true })
+            #expect(seen.pending.isEmpty)
+        }
     }
 
     @Test func anEmptyListIsNotes() throws {

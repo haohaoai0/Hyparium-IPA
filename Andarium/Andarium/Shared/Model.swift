@@ -4458,7 +4458,7 @@ final class AppModel {
 
     /// The notice's How to fix: the project's notes on sideloading.
     func openSideloadingGuide() {
-        openAddress(EntitlementNotice.guideURL(in: InfoSheet.projectURL))
+        openAddress(EntitlementNotice.guideURL(in: InfoSheet.upstreamURL))
     }
 
     /// The denial the notice is up for now, which Home and a session show;

@@ -1,0 +1,26 @@
+{
+  "name": "Hyparium",
+  "identifier": "com.mujianwu.hyparium.source",
+  "sourceURL": "https://raw.githubusercontent.com/mujianwu/Hyparium/Hyparium/sideload/hyparium.json",
+  "iconURL": "https://raw.githubusercontent.com/mujianwu/Hyparium/Hyparium/docs/assets/Hyparium-Default.png",
+  "website": "https://github.com/mujianwu/Hyparium",
+  "apps": [
+    {
+      "name": "Hyparium",
+      "bundleIdentifier": "com.mujianwu.hyparium",
+      "developerName": "mujianwu",
+      "localizedDescription": "Run Xiaomi HyperOS locally on iPhone and iPad.",
+      "iconURL": "https://raw.githubusercontent.com/mujianwu/Hyparium/Hyparium/docs/assets/Hyparium-Default.png",
+      "versions": []
+    }
+  ],
+  "news": [],
+  "kernariumUpdates": {
+    "format": 1,
+    "apps": {
+      "com.mujianwu.hyparium": {
+        "versions": {}
+      }
+    }
+  }
+}

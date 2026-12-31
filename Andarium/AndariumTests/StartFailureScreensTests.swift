@@ -238,7 +238,7 @@ struct StartFailureScreensTests {
             if let fix, row.howToFix {
                 #expect(fix.accessibilityActivate(), "\(row.card)")
                 let page = await eventually { opened.first }
-                #expect(page == EntitlementNotice.guideURL(in: InfoSheet.projectURL), "\(row.card)")
+                #expect(page == EntitlementNotice.guideURL(in: InfoSheet.upstreamURL), "\(row.card)")
             }
         }
     }

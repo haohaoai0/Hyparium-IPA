@@ -3,78 +3,41 @@
 import AndariumCore
 import UIKit
 
-/// The release notes and the stored record of the preview's What's New
-/// screens. The notes of builds 20, 19, 16, 12, 11 and 9 are the bundled ones;
-/// those of builds 5 and 4 are made up, to stand in for releases a person
-/// skipped (the application bundles notes from build 9 on). A device keeps the
-/// record in its defaults.
+/// The preview uses the same published history as the application.
 enum WhatsNewPreview {
-    /// The build the preview's What's New screens run.
-    static let currentBuild = 20
-    static let appVersion = "1.3 (20)"
-
-    static let releases: [WhatsNewRelease] = WhatsNewCatalog.load() + [
-        WhatsNewRelease(build: 5, version: "1.0 (5)", date: "2026-11-09", entries: [
-            WhatsNewEntry(
-                id: "stats-vram", title: "Graphics memory in Stats",
-                text: "Stats shows how much graphics memory Android is using, beside CPU and memory.",
-                symbol: "chart.bar.fill", place: .sessionSettings
-            ),
-            WhatsNewEntry(
-                id: "audio-delay", title: "Shorter sound delay",
-                text: "Sound from Android apps plays sooner after they make it.",
-                symbol: "speaker.wave.2.fill"
-            ),
-            WhatsNewEntry(
-                id: "session-end", title: "Why Android stopped",
-                text: "When Android stops without shutting down, Home says why.",
-                symbol: "exclamationmark.bubble.fill"
-            ),
-        ]),
-        WhatsNewRelease(build: 4, version: "1.0 (4)", date: "2026-11-08", entries: [
-            WhatsNewEntry(
-                id: "low-space-pause", title: "Pause when storage is full",
-                text: "When the device runs out of space, Android pauses instead of failing, and resumes when there is room again.",
-                symbol: "externaldrive.fill"
-            ),
-        ]),
-    ]
+    static let releases = WhatsNewCatalog.load()
+    static let currentBuild = releases.first?.build ?? 100
+    static let appVersion = "1.0 (\(currentBuild))"
 
     /// The screens of the design, and what each one stands for.
     static let screens: Set<String> = [
-        "whatsnew",                // first launch after the update to build 20
+        "whatsnew",                // first launch after the update to the latest build
         "whatsnew-open",           // its notes, opened from the ribbon
-        "whatsnew-skipped",        // first launch after skipping builds 4 to 19
-        "whatsnew-skipped-open",   // the notes of all eight
+        "whatsnew-skipped",        // first launch after skipping releases
+        "whatsnew-skipped-open",   // all unread notes
         "whatsnew-update",         // the update also carries a new Android release
         "whatsnew-limited",        // a device that offers no more than 4 GiB
         "whatsnew-dismissed",      // the ribbon put away: Home as always
         "whatsnew-fresh",          // a new install: no guest, nothing announced
         "whatsnew-info",           // Info, with What's New
         "whatsnew-history",        // Info's What's New page
-        "whatsnew-unsupported",    // a 60 Hz screen on iOS 26: no Add to Home Screen entry
+        "whatsnew-unsupported",    // a 60 Hz screen on iOS 26
         "whatsnew-unsupported-open", // its notes, opened from the ribbon
     ]
 
     /// The screens of a device on iOS 26 with a 60 Hz screen, which has no Add to
-    /// Home Screen (its 120 Hz entry stays). Every other What's New screen is a
+    /// Home Screen. Every other What's New screen is a
     /// ProMotion screen on iOS 27.
     private static let unsupportedScreens: Set<String> = ["whatsnew-unsupported", "whatsnew-unsupported-open"]
 
-    /// The record a screen's launch finds, and whether the install has a
-    /// guest: a record of build 19 is the update to 20, of build 16 the update
-    /// that also carries build 19's notes, of build 12 the one that also
-    /// carries build 16's, of build 5 the update from the first public release,
-    /// of build 3 an update that skipped six releases.
+    /// Simulate upgrades independently of the number of published releases.
     private static func stored(for screen: String) -> WhatsNewRecord? {
         switch screen {
-        case "whatsnew-skipped", "whatsnew-skipped-open": WhatsNewRecord(seenBuild: 3)
-        case "whatsnew-limited": WhatsNewRecord(seenBuild: 5)
-        case "whatsnew-unsupported", "whatsnew-unsupported-open": WhatsNewRecord(seenBuild: 12)
+        case "whatsnew-skipped", "whatsnew-skipped-open": WhatsNewRecord(seenBuild: 0)
         case "whatsnew-dismissed", "whatsnew-info", "whatsnew-history":
             WhatsNewRecord(seenBuild: currentBuild)
         case "whatsnew-fresh": nil
-        default: WhatsNewRecord(seenBuild: 19)
+        default: WhatsNewRecord(seenBuild: currentBuild - 1)
         }
     }
 

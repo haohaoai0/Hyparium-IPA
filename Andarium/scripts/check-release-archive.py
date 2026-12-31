@@ -159,7 +159,7 @@ CORE_BLUETOOTH_INSTALL_NAMES = (
 # the install names of the system's framework that asks iOS.
 FACE_ID_USAGE_KEY = "NSFaceIDUsageDescription"
 FACE_ID_USAGE_TEXT = (
-    "Andarium uses Face ID only when you turn on Face ID in Android, "
+    "Hyparium uses Face ID only when you turn on Face ID in Android, "
     "so that apps in the virtual machine can check it's you."
 )
 LOCAL_AUTHENTICATION = "LocalAuthentication.framework"

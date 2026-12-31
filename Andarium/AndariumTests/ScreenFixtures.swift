@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import AndariumCore
+import CoreGraphics
 import Foundation
 
 /// What the system says of the scene's window on the devices the screen area is tested on, as the

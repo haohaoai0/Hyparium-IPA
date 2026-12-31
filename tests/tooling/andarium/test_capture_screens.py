@@ -258,26 +258,11 @@ class CaptureLanguageTests(unittest.TestCase):
 
 
 class WhatsNewShotTests(unittest.TestCase):
-    """The shot that leaves out the newest releases counts their entries as the notes have them now."""
-
-    def test_the_unsupported_shot_starts_at_build_16(self):
+    def test_the_unsupported_shot_shows_the_current_release(self):
         script = load_script()
         shot = next(shot for shot in script.SHOTS if shot.id == "whatsnew-open-unsupported")
-        notes = REPOSITORY / "Andarium/Andarium/Shared"
-        releases = script.json.loads((notes / "WhatsNew.json").read_text(encoding="utf-8"))
-        # The Preview bundles the files of the additions too (the JIT's and the background modes'). An
-        # addition that replaces an entry adds none.
-        additions = [
-            addition
-            for name in ("WhatsNewBackground.json", "WhatsNewJIT.json")
-            for addition in script.json.loads((notes / name).read_text(encoding="utf-8"))
-        ]
-        newer = sum(
-            len(release["entries"])
-            for release in releases + [a for a in additions if "replaces" not in a]
-            if release["build"] > 16
-        )
-        self.assertEqual(shot.args, ("-whatsNewFrom", str(newer)))
+        self.assertEqual(shot.screen, "whatsnew-unsupported-open")
+        self.assertNotIn("-whatsNewFrom", shot.args)
 
 
 class FeedbackShotTests(unittest.TestCase):

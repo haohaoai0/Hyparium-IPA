@@ -65,7 +65,17 @@ extension Acknowledgements.Project {
     }
 }
 
-/// The project's groups and trademark line in Andarium's catalog.
+/// Source links complement the generated offline notices.
+@MainActor
+enum ProjectSources {
+    static let links: [(name: String, url: URL)] = [
+        ("Andarium", InfoSheet.upstreamURL.appending(path: "tree/main/Andarium")),
+        ("Kernarium", InfoSheet.upstreamURL),
+        ("Linux stable", URL(string: "https://github.com/gregkh/linux")!),
+        ("Hyparium-Kernel", URL(string: "https://github.com/mujianwu/Hyparium-Kernel")!),
+    ]
+}
+
 struct AcknowledgementsView: View {
     @Environment(AppModel.self) private var model
 
@@ -75,7 +85,26 @@ struct AcknowledgementsView: View {
             title: Text("Acknowledgements"),
             footer: Text("Android, LineageOS, Linux and the other names and marks here belong to their owners. They identify the software built into Hyparium and imply no endorsement."),
             heading: \.heading, destination: InfoPage.license
-        )
+        ) {
+            Section {
+                ForEach(ProjectSources.links, id: \.url) { source in
+                    Link(destination: source.url) {
+                        HStack {
+                            Text(verbatim: source.name)
+                            Spacer()
+                            Image(systemName: "arrow.up.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+            } header: {
+                Text("Source code")
+            } footer: {
+                Text("Hyparium is based on Andarium and uses the Kernarium runtime.")
+            }
+        }
     }
 }
 

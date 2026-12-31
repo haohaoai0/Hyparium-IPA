@@ -55,7 +55,7 @@ DISTRIBUTION_EXCLUDED_SOURCE_FILE_NAMES =
 
 // The application's build number (the target's CURRENT_PROJECT_VERSION), above
 // every earlier archive's. AltStore (AltStore.xcconfig) has its own.
-APP_BUILD_NUMBER = 27
+APP_BUILD_NUMBER = 100
 
 // All distributions and the preview share the same layered icon.
 APP_ICON_NAME = Hyparium

@@ -29,7 +29,7 @@ struct WhatsNewSheetTests {
                 appVersion: "1.2 (19)"),
             capabilities: .device, createRequirementBytes: 1)
         model.whatsNew.launch(
-            releases: WhatsNewCatalog.load(), record: WhatsNewRecord(seenBuild: 16), currentBuild: 19,
+            releases: TestReleaseHistory.releases, record: WhatsNewRecord(seenBuild: 16), currentBuild: 19,
             hasGuest: true, offers: { _ in true })
         return model
     }

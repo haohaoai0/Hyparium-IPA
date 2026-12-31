@@ -165,15 +165,10 @@ struct LocalizationTests {
         }
     }
 
-    /// The notes that every language writes as English does: a term, a product
-    /// name and a unit. `Localization/english-only.json` lists them as identical
-    /// (the check of `scripts/localization.py` refuses any other that is).
-    private static let notesEveryLanguageKeeps: Set<String> = ["AOT", "JIT", "120 Hz", "Apple Pencil"]
-    /// The notes that a single language writes as English does.
+    /// Exceptions shared with Localization/english-only.json.
+    private static let notesEveryLanguageKeeps: Set<String> = ["JIT"]
     private static let notesALanguageKeeps: [String: Set<String>] = [
-        "de": ["Snapshots", "VoiceOver"], "es": ["VoiceOver"], "fr": ["VoiceOver"], "ja": ["VoiceOver"],
-        "ko": ["VoiceOver"], "pl": ["VoiceOver"], "pt-BR": ["Snapshots", "VoiceOver"], "ru": ["VoiceOver"],
-        "tr": ["VoiceOver"], "uk": ["VoiceOver"], "vi": ["Camera", "VoiceOver"],
+        "de": ["Snapshots"], "pt-BR": ["Snapshots"],
     ]
 
     /// A note in `language`, from the table of its file: `WhatsNew`, or `WhatsNewBackground` and

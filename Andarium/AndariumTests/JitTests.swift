@@ -506,11 +506,11 @@ struct JitStatusLookTests {
         #expect(JitStatus.State.failed.look.step?.contains("universal script") == true)
     }
 
-    @Test func theRowOpensTheJitPageOfTheProjectsWiki() {
+    @Test func theRowOpensTheUpstreamJitGuide() {
         #expect(JitStatusLook.guidePage == "wiki/JIT")
-        #expect(JitStatusLook.guideURL == InfoSheet.projectURL.appending(path: "wiki/JIT"))
+        #expect(JitStatusLook.guideURL == URL(string: "https://github.com/imxieyi/Kernarium/wiki/JIT"))
         // The page is a sibling of the sideloading page: the same wiki.
-        let sideloading = EntitlementNotice.guideURL(in: InfoSheet.projectURL)
+        let sideloading = EntitlementNotice.guideURL(in: InfoSheet.upstreamURL)
         #expect(JitStatusLook.guideURL.deletingLastPathComponent() == sideloading.deletingLastPathComponent())
     }
 

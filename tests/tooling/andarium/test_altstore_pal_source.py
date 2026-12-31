@@ -152,14 +152,15 @@ def altstore_app(read: Reader) -> App | None:
 
 @functools.cache
 def working_app(root: Path) -> App:
-    # The tracked PAL feed is Andarium's. Keep the fork's permissions,
-    # deployment target and version, but compare the publisher's identity.
+    # The tracked PAL feed belongs to the andarium-1.4 snapshot. Its version
+    # is independent of Hyparium's release sequence.
     app = altstore_app(
         lambda path: (root / path).read_text(encoding="utf-8") if (root / path).is_file() else None
     )
     return dataclasses.replace(
         app,
         identifier=f"com.{account(root)}.andarium.pal",
+        version="1.4",
         privacy={key: text.replace("Hyparium", "Andarium") for key, text in app.privacy.items()},
     )
 

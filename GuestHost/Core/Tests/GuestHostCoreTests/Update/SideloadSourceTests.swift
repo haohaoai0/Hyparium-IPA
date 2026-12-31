@@ -42,15 +42,15 @@ struct SideloadSourceTests {
         }
 
         /// The tracked feed publishes Andarium. Derive its identifier independently
-        /// of the app entry under test, from the upstream repository owner. Keep
-        /// checking its versions and OS requirements against the shared project.
+        /// of the app entry under test. The upstream snapshot is andarium-1.4,
+        /// independent of the version and build of the fork.
         static func upstream(suffix: String = "") throws -> Project {
             let release = try read()
             let repository = try #require(URL(string: SideloadSourceTests.releases))
             let owner = try #require(repository.pathComponents.dropFirst().first)
             return Project(
-                identifier: "com.\(owner).andarium\(suffix)", version: release.version,
-                build: release.build, deploymentTarget: release.deploymentTarget)
+                identifier: "com.\(owner).andarium\(suffix)", version: "1.4",
+                build: "27", deploymentTarget: release.deploymentTarget)
         }
     }
 
@@ -267,6 +267,44 @@ struct SideloadSourceTests {
     @Test func theFileIsAsTheContractSaysForTheBuiltVersion() throws {
         let project = try Project.upstream()
         #expect(Self.problems(in: try Self.fileObject(), project: project) == [])
+    }
+
+    @Test func hypariumHasItsOwnSourceAndOnlyAnnouncesPublishedBuilds() throws {
+        let project = try Project.read()
+        let name = "sideload/hyparium.json"
+        let data = try Data(contentsOf: Self.repositoryFile(name))
+        let root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let apps = try #require(root["apps"] as? [[String: Any]])
+        #expect(apps.count == 1)
+        #expect(apps.first?["bundleIdentifier"] as? String == project.identifier)
+        #expect(apps.first?["name"] as? String == "Hyparium")
+        let address = try #require(root["sourceURL"] as? String)
+        let source = try #require(URL(string: address))
+        #expect(source.scheme == "https" && source.host == "raw.githubusercontent.com")
+        #expect(source.path.hasSuffix("/Hyparium/Hyparium/" + name))
+        let block = try #require(root["kernariumUpdates"] as? [String: Any])
+        #expect(block["format"] as? Int == UpdateFile.format)
+        let keys = try #require(block["apps"] as? [String: Any])
+        #expect(Set(keys.keys) == [project.identifier])
+        let entries = try Self.entries(of: root)
+        let build = try #require(Int(project.build))
+        let links = UpdateLinkPolicy(sourceHost: try #require(source.host), hosts: [try #require(UpdateHostRule("github.com"))])
+        func read(_ installed: Int) -> UpdateFile.Reading {
+            UpdateFile.read(data, appIdentifier: project.identifier, installedBuild: installed,
+                            os: UpdateOSVersion(major: 26), links: links)
+        }
+        #expect(read(build) == .read(nil))
+        if entries.isEmpty {
+            #expect(read(0) == .read(nil))
+        } else {
+            let reading = read(0)
+            guard case .read(let version?) = reading else {
+                Issue.record("Hyparium has releases but no readable version")
+                return
+            }
+            #expect(version.build <= build)
+            #expect(version.notes != nil)
+        }
     }
 
     /// The same file that offers an update to an older Andarium install

@@ -26,7 +26,7 @@ LOCAL_AUTHENTICATION = (
 # What the application's Info.plist carries for Face ID: the text of the project (a test holds it equal).
 FACE_ID_KEY = "NSFaceIDUsageDescription"
 FACE_ID_TEXT = (
-    "Andarium uses Face ID only when you turn on Face ID in Android, "
+    "Hyparium uses Face ID only when you turn on Face ID in Android, "
     "so that apps in the virtual machine can check it's you."
 )
 

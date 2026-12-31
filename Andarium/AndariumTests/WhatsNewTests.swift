@@ -12,8 +12,81 @@ private extension AppEntry {
     /// The launch's notes for a six-vCPU guest.
     @MainActor
     func announce(on model: AppModel, hasGuest: Bool) {
-        announceWhatsNew(on: model, hasGuest: hasGuest, vCPUs: 6)
+        announceWhatsNew(on: model, hasGuest: hasGuest, vCPUs: 6, notes: TestReleaseHistory.releases)
     }
+}
+
+/// Test-only upgrade paths. Keep feature requirements and ribbon titles
+/// independent of the product's release schedule and localized copy.
+enum TestReleaseHistory {
+    private static func note(_ id: String, _ title: String, _ requirement: WhatsNewRequirement? = nil) -> WhatsNewEntry {
+        WhatsNewEntry(id: id, title: title, text: title, symbol: "star", requirement: requirement)
+    }
+
+    static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(build: 27, version: "1.4 (27)", entries: [
+            note("face-id", "Face ID and Touch ID", .init(feature: .faceID)),
+            note("performance-1-4", "Performance"),
+            note("clipboard-1-4", "Clipboard", .init(feature: .clipboard)),
+            note("device-discovery", "Device discovery"),
+            note("voiceover-keys", "VoiceOver", .init(feature: .keyBar)),
+            note("languages", "Languages"),
+            note("text-to-speech", "Text to speech", .init(feature: .hostSpeech)),
+            note("security-patch-1-4", "Security patch"),
+            note("build-27-fixes", "Fixes and improvements"),
+        ]),
+        WhatsNewRelease(build: 20, version: "1.3 (20)", entries: [
+            note("profiles", "Profiles"),
+            note("display", "Display"),
+            note("performance", "Performance"),
+            note("clipboard", "Clipboard"),
+            note("port-forwarding", "Port forwarding"),
+            note("host-speech", "Text to speech", .init(feature: .hostSpeech)),
+            note("apple-pencil", "Apple Pencil", .init(device: .pad)),
+            note("jit-status", "JIT", .init(feature: .jit)),
+            note("security-patch", "Security patch"),
+            note("build-20-fixes", "Fixes and improvements"),
+        ]),
+        WhatsNewRelease(build: 19, version: "1.2 (19)", entries: [
+            note("screen-area", "Screen area", .init(feature: .screenArea)),
+            note("jit", "JIT", .init(feature: .jit)),
+            note("keep-media-playing", "Keep media playing"),
+            note("picture-in-picture", "Picture in Picture"),
+            note("send-feedback", "Send feedback", .init(feature: .sendFeedback)),
+            note("build-19-fixes", "Fixes and improvements"),
+        ]),
+        WhatsNewRelease(build: 16, version: "1.1 (16)", entries: [
+            note("root-access", "Root access"),
+            note("aot", "AOT"),
+            note("high-refresh", "120 Hz"),
+            note("add-to-home-screen", "Add to Home Screen", .init(feature: .addToHomeScreen)),
+            note("voiceover-talkback", "VoiceOver and TalkBack"),
+            note("frame-rate-when-hot", "Frame rate when hot"),
+            note("text-messages", "Text messages"),
+            note("update-notice", "Update notice", .init(feature: .updateNotice)),
+            note("build-16-fixes", "Fixes and improvements"),
+        ]),
+        WhatsNewRelease(build: 12, version: "1.0 (12)", entries: [
+            note("old-app-compatibility", "Old app compatibility"),
+            note("fixes-and-improvements", "Fixes and improvements"),
+        ]),
+        WhatsNewRelease(build: 11, version: "1.0 (11)", entries: [
+            note("snapshots", "Snapshots"),
+            note("resolution", "Resolution"),
+            note("ipad-rotation", "Rotation on iPad", .init(device: .pad)),
+            note("keyboard-mouse-controllers", "Keyboard, mouse and controllers"),
+            note("location", "Location"),
+            note("camera", "Camera", .init(camera: true)),
+            note("haptics", "Haptics", .init(device: .haptics)),
+            note("legacy-apk", "Install older Android apps"),
+            note("more-fixes", "More fixes"),
+        ]),
+        WhatsNewRelease(build: 9, version: "1.0 (9)", entries: [
+            note("file-browser", "File browser"),
+            note("more-memory", "More memory", .init(memoryAboveMiB: 4096)),
+            note("stability-fixes", "Stability fixes"),
+        ]),
+    ]
 }
 
 /// The bundled release notes and how a launch announces them: the person's
@@ -85,7 +158,7 @@ struct WhatsNewTests {
         model.whatsNew.releases.first { $0.build == build }?.entries.map(\.id)
     }
 
-    // MARK: The bundled notes
+    // MARK: Upgrade fixtures
 
     /// Build 27 as written, but for Clipboard, which no test model offers.
     private static let buildTwentySevenIDs = [
@@ -128,131 +201,21 @@ struct WhatsNewTests {
     private static let buildElevenIDsOnAnIPad = buildElevenIDs.filter { $0 != "haptics" }
     private static let buildNineIDs = ["file-browser", "more-memory", "stability-fixes"]
 
-    /// The notes every build bundles, and so what this test run has: build 20's
-    /// (version 1.3) on top of build 19's (1.2), build 16's and the earlier ones.
-    @Test func theBundledNotesDecodeAndStartWithBuildTwentySeven() throws {
+    @Test func hypariumShipsItsOwnHistoryAndOnlyTheFeaturesOfEachDistribution() throws {
         let url = try #require(Bundle.main.url(forResource: "WhatsNew", withExtension: "json"))
-        // This build (Debug) bundles the notes of the background modes and the JIT too: the AltStore build leaves
-        // those files out.
+        let base = try Data(contentsOf: url)
         let additions = try WhatsNewCatalog.additionNames.map {
             try Data(contentsOf: #require(Bundle.main.url(forResource: $0, withExtension: "json")))
         }
-        let releases = try WhatsNewCatalog.decode(Data(contentsOf: url), additions: additions)
-        #expect(releases.map(\.build) == [27, 20, 19, 16, 12, 11, 9])
-        // Build 20's performance entry: one in each build, the JIT's in the place of the other where the
-        // build bundles its file.
-        let everyBuild = try WhatsNewCatalog.decode(Data(contentsOf: url))
-        for (notes, text) in [
-            (everyBuild, "Apps open up to 20% faster than in 1.2."),
-            (
-                releases,
-                "Apps open up to 20% faster than in 1.2. With JIT, they open up to 51% faster, and 32-bit apps run up to 91% faster."
-            ),
-        ] {
-            let entries = try #require(notes.first { $0.build == 20 }).entries
-            #expect(entries.filter { $0.id == "performance" }.map(\.text) == [text])
-        }
-        #expect(
-            releases.map(\.version) == [
-                "1.4 (27)", "1.3 (20)", "1.2 (19)", "1.1 (16)", "1.0 (12)", "1.0 (11)", "1.0 (9)",
-            ])
+        let releases = try WhatsNewCatalog.decode(base, additions: additions)
         #expect(WhatsNewCatalog.load() == releases)
-        // Build 20 has ten entries: eight features, the JIT's status (an addition, which the AltStore build
-        // leaves out) and the fixes as seven points under a title with no sentence of their own. Only the
-        // JIT's status, Text to speech and Apple Pencil name a requirement: the first two a feature the
-        // build decides, the third the iPad.
-        let twenty = try #require(releases.first { $0.build == 20 }?.entries)
-        #expect(twenty.map(\.id) == Self.buildTwentyIDs)
-        #expect(
-            twenty.map(\.title) == [
-                "Profiles", "Display", "Performance", "Clipboard", "Port forwarding", "Text to speech", "Apple Pencil",
-                "JIT", "Security patch", "Fixes and improvements",
-            ])
-        #expect(twenty.filter { $0.requirement != nil }.map(\.id) == ["host-speech", "apple-pencil", "jit-status"])
-        #expect(twenty.first { $0.id == "host-speech" }?.requirement == WhatsNewRequirement(feature: .hostSpeech))
-        #expect(twenty.first { $0.id == "apple-pencil" }?.requirement == WhatsNewRequirement(device: .pad))
-        #expect(twenty.first { $0.id == "jit-status" }?.requirement == WhatsNewRequirement(feature: .jit))
-        #expect(twenty.filter { $0.place != nil }.map(\.id) == ["port-forwarding"])
-        #expect(twenty.last?.points.count == 7 && twenty.last?.text == nil)
-        // The 1.1 entry about 120 Hz says where the switch is now.
-        let highRefresh = try #require(releases.first { $0.build == 16 }?.entries.first { $0.id == "high-refresh" })
-        #expect(highRefresh.text?.hasSuffix("It is off until you turn it on in Display on Home.") == true)
-        // No note about 120 Hz still sends the reader to Performance (the JIT's own note does, rightly).
-        #expect(
-            !releases.flatMap(\.entries).contains {
-                $0.text?.contains("120 Hz") == true && $0.text?.contains("Performance on Home") == true
-            })
-        // Build 19 has six entries: five features, and the fixes as
-        // nine points under a title with no sentence of their own.
-        let nineteen = try #require(releases.first { $0.build == 19 }?.entries)
-        #expect(nineteen.map(\.id) == Self.buildNineteenIDs)
-        #expect(
-            nineteen.map(\.title) == [
-                "Screen area", "JIT", "Keep media playing", "Picture in Picture", "Send feedback",
-                "Fixes and improvements",
-            ])
-        #expect(
-            nineteen.map(\.symbol) == [
-                "rectangle.inset.filled", "bolt.fill", "music.note", "pip.fill", "envelope.fill",
-                "wrench.and.screwdriver.fill",
-            ])
-        // The two background modes are named by their own two entries and by no earlier build's notes.
-        let modeWords = ["Keep media playing", "Picture in Picture", "Lock Screen", "Dynamic Island"]
-        let earlier = releases.filter { $0.build < 19 }
-            .flatMap(\.entries).flatMap { [$0.title, $0.text ?? ""] + $0.points }
-        for word in modeWords {
-            #expect(!earlier.contains { $0.localizedCaseInsensitiveContains(word) }, Comment(rawValue: word))
-        }
-        let media = try #require(nineteen.first { $0.id == "keep-media-playing" })
-        #expect(media.text?.contains("Lock Screen") == true && media.text?.contains("Dynamic Island") == true)
-        #expect(nineteen.first { $0.id == "picture-in-picture" }?.text?.contains("small window") == true)
-        // Screen area, the JIT and Send feedback name a feature, each asked of the application when the notes
-        // are drawn: the others are shown on every device, and their words name the devices they are about.
-        #expect(nineteen.filter { $0.requirement != nil }.map(\.id) == ["screen-area", "jit", "send-feedback"])
-        #expect(nineteen.first { $0.id == "screen-area" }?.requirement == WhatsNewRequirement(feature: .screenArea))
-        #expect(nineteen.first { $0.id == "jit" }?.requirement == WhatsNewRequirement(feature: .jit))
-        #expect(nineteen.first { $0.id == "send-feedback" }?.requirement == WhatsNewRequirement(feature: .sendFeedback))
-        #expect(nineteen.filter { $0.place != nil }.isEmpty)
-        #expect(nineteen.filter { !$0.points.isEmpty }.map(\.id) == ["build-19-fixes"])
-        #expect(nineteen.last?.points.count == 9 && nineteen.last?.text == nil)
-        let sixteen = try #require(releases.first { $0.build == 16 }?.entries)
-        #expect(sixteen.map(\.id) == Self.buildSixteenIDs)
-        #expect(sixteen.first?.title == "Root access")
-        // The four entries about a row of Settings say where it is found.
-        #expect(
-            sixteen.filter { $0.place == .sessionSettings }.map(\.id)
-                == ["add-to-home-screen", "voiceover-talkback", "frame-rate-when-hot", "text-messages"])
-        // The fixes are five points under a title, with no sentence of their own.
-        let sixteenFixes = try #require(sixteen.last)
-        #expect(
-            sixteenFixes.title == "Fixes and improvements" && sixteenFixes.text == nil
-                && sixteenFixes.points.count == 5)
-        #expect(sixteenFixes.place == nil && sixteenFixes.requirement == nil)
-        // Build 12's notes are kept as they were.
-        let twelve = try #require(releases.first { $0.build == 12 }?.entries)
-        #expect(twelve.map(\.id) == Self.buildTwelveIDs)
-        #expect(twelve.first?.title == "Old app compatibility")
-        // The old-app switch is found in Settings.
-        #expect(twelve.first?.place == .sessionSettings && twelve.first?.requirement == nil)
-        let twelveFixes = try #require(twelve.last)
-        #expect(
-            twelveFixes.title == "Fixes and improvements" && twelveFixes.text == nil
-                && twelveFixes.points.count == 5)
-        #expect(twelveFixes.place == nil && twelveFixes.requirement == nil)
-        // So are build 11's.
-        let eleven = try #require(releases.first { $0.build == 11 }?.entries)
-        #expect(eleven.map(\.id) == Self.buildElevenIDs)
-        #expect(eleven.first?.title == "Snapshots")
-        let elevenFixes = try #require(eleven.last)
-        #expect(elevenFixes.title == "More fixes" && elevenFixes.text == nil && elevenFixes.points.count == 6)
-        #expect(elevenFixes.place == nil && elevenFixes.requirement == nil)
-        // And build 9's.
-        let nine = try #require(releases.last?.entries)
-        #expect(nine.map(\.id) == Self.buildNineIDs)
-        #expect(nine.first?.title == "File browser")
-        let nineFixes = try #require(nine.last)
-        #expect(nineFixes.title == "Stability fixes" && nineFixes.text == nil && nineFixes.points.count == 6)
-        #expect(nineFixes.place == nil && nineFixes.requirement == nil)
+        #expect(releases.map(\.build) == [100])
+        #expect(releases.map(\.version) == ["1.0"])
+        let standard = try #require(releases.first)
+        #expect(standard.entries.map(\.id) == ["hyparium", "display", "jit", "snapshots", "picture-in-picture"])
+        #expect(standard.entries.first { $0.id == "jit" }?.requirement == WhatsNewRequirement(feature: .jit))
+        let pal = try WhatsNewCatalog.decode(base)
+        #expect(pal.flatMap(\.entries).map(\.id) == ["hyparium", "display", "snapshots"])
     }
 
     /// The notes are read from the bundle given, and from nothing else. The application reads them without an entry
@@ -281,34 +244,10 @@ struct WhatsNewTests {
                 #expect(UIImage(systemName: entry.symbol) != nil, "\(entry.id): \(entry.symbol)")
             }
         }
-        // A requirement the code does not know fails the strict decode of the
-        // bundled files above; these 17 entries are the ones that have any.
-        let requirements = WhatsNewCatalog.load().flatMap(\.entries).compactMap { entry in
-            entry.requirement.map { (entry.id, $0) }
-        }
-        #expect(
-            Dictionary(uniqueKeysWithValues: requirements) == [
-                "more-memory": WhatsNewRequirement(memoryAboveMiB: 4096),
-                "ipad-rotation": WhatsNewRequirement(device: .pad),
-                "camera": WhatsNewRequirement(camera: true),
-                "haptics": WhatsNewRequirement(device: .haptics),
-                "add-to-home-screen": WhatsNewRequirement(feature: .addToHomeScreen),
-                "update-notice": WhatsNewRequirement(feature: .updateNotice),
-                "send-feedback": WhatsNewRequirement(feature: .sendFeedback),
-                "screen-area": WhatsNewRequirement(feature: .screenArea),
-                "jit": WhatsNewRequirement(feature: .jit),
-                "jit-status": WhatsNewRequirement(feature: .jit),
-                "host-speech": WhatsNewRequirement(feature: .hostSpeech),
-                "apple-pencil": WhatsNewRequirement(device: .pad),
-                "face-id": WhatsNewRequirement(feature: .faceID),
-                "clipboard-1-4": WhatsNewRequirement(feature: .clipboard),
-                "voiceover-keys": WhatsNewRequirement(feature: .keyBar),
-                "text-to-speech": WhatsNewRequirement(feature: .hostSpeech),
-            ])
     }
 
-    @Test func theRibbonNamesTheBundledEntriesAndCountsTheRest() throws {
-        let releases = WhatsNewCatalog.load()
+    @Test func theRibbonNamesTheEntriesAndCountsTheRest() throws {
+        let releases = TestReleaseHistory.releases
         let sixteenTitles = try #require(releases.first { $0.build == 16 }).entries.map(\.title)
         #expect(
             sixteenTitles == [
@@ -1146,6 +1085,6 @@ struct WhatsNewTests {
         #expect(!AppEntry.fromArguments().announcesWhatsNew)
         let model = AndariumProcess.shared.model
         #expect(!model.whatsNew.showsRibbon)
-        #expect(model.whatsNew.releases.map(\.build) == [27, 20, 19, 16, 12, 11, 9])
+        #expect(model.whatsNew.releases == WhatsNewCatalog.load())
     }
 }

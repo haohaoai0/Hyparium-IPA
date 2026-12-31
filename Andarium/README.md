@@ -9,6 +9,13 @@ Andarium or Kernarium. Hyparium prefers Xiaomi HyperOS from
 `.build/hyperos-system` and focuses on HyperOS responsiveness, frame pacing
 and stability. The preview target uses mock screens.
 
+Hyparium starts at version 1.0. Its build numbers continue the development
+sequence. Release and AltStore share the same version history, keyed by the
+first build of each version. Keep the next Release build above both previous
+builds. Use tags such as `hyparium-v1.0.0` independently of Andarium tags.
+Info links to the fork, and Acknowledgements links to the original projects
+and kernel sources. JIT and sideloading help use the upstream wiki.
+
 All configurations use [Hyparium.icon](Andarium/Shared/Hyparium.icon).
 Its two floating plates and three rings are mirrored by
 [StackMark](Andarium/Shared/StackMark.swift). The accent and notice text
@@ -325,13 +332,9 @@ closes the microphone and holds the GPU while the guest is away, and turns
 Android's background audio hardening off at each boot (`AudioHardeningOff`,
 which runs in every background setting).
 
-AltStore PAL reads the source `sideload/altstore-pal.json`, served from `main`.
-The AltStore archive's alternative distribution package is released, every file
-unchanged, as `andarium-<version>-<build>` of the public
-`Kernarium-AltStore-PAL` repository; a Kernarium release holds no package. Only
-once that release is live does the version get its entry, first in `versions`,
-with each file in `assetURLs` and that build's `appPermissions`
-(`andarium-altstore-pal-source`).
+The existing `sideload/altstore-pal.json` describes the upstream Andarium
+marketplace package. It is kept for compatibility tests. Publishing Hyparium
+on PAL requires its own marketplace entry and assets.
 
 On Release and AltStore install/archive actions, two gates run:
 
@@ -397,9 +400,13 @@ Passive `openURL` row in Info with no tracking, badge or stored state
 
 ### Update notice
 
-Uses [GuestHost's Update notice](../GuestHost/README.md#update-notice) with
-Andarium's AltStore source at `sideload/source.json` (served from `main`,
-updated after each release is published, validated by `guest-host-core`).
+Hyparium uses [GuestHost's update notice](../GuestHost/README.md#update-notice)
+and its own [release feed](../sideload/hyparium.json). The feed starts empty.
+Add the real version, build, publication date, size, OS requirement, IPA URL and
+matching release notes URL only after the tagged release is available. Keep
+the upstream `sideload/source.json` as an independent regression fixture.
+After publishing the feed, set the host and path from its `sourceURL` and
+allow the GitHub release host in the local configuration.
 Compiled in under `UPDATE_NOTICE` in Release builds only (AltStore has none) when ignored
 `GuestHost/Config/Update.local.xcconfig` names a host (Debug tests pass
 `UPDATE_SOURCE_HOST` / `UPDATE_SOURCE_PATH`; `AndariumPreview` uses a mock
