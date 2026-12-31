@@ -781,10 +781,10 @@ def embed_lineageos(output: Path | None, artifact: Path | None) -> None:
 
 
 def embed_pandora(output: Path | None, artifact: Path | None) -> None:
-    """Stage the phone port and its detached publisher signature atomically."""
+    """Stage the Piano tablet port and its detached publisher signature atomically."""
     if artifact is not None:
         raise StageError("the Pandora release has no AOT artifact")
-    source = (ROOT / ".build/hyperos-pandora").resolve()
+    source = (ROOT / ".build/hyperos-piano").resolve()
     config = ROOT / "Andarium/Config"
     pins = read_strict_json(config / "Pandora.json")["files"]
     if set(pins) != set(FILES):
@@ -804,7 +804,7 @@ def embed_pandora(output: Path | None, artifact: Path | None) -> None:
     else:
         check_destination(source, output)
         stage(source, output, check=verify)
-    print("Pandora image digests verified")
+    print("Piano image digests verified")
 
 
 def embed_hyperos(output: Path | None, artifact: Path | None) -> None:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Verify the signed phone port, its device runtime and the host before archiving."""
+"""Verify the signed Piano tablet port, its device runtime and the host before archiving."""
 
 import hashlib
 import json
@@ -87,6 +87,7 @@ def verify_runtime(app, release):
             "host does not pin this signed release")
     for data in (host, binary.read_bytes()):
         for token in (b"HostTransitionCapture", b"PhoneCheck", b"PhoneBench", b"PhonePanel ",
+                      b"HyperOSMSL9", b"getprop ro.product.device",
                       b"VMTEST_LOCAL_PROBE", b"ANDARIUM_LOCAL_CHECK", b"HyperOSPandora80",
                       b"HYPARIUM_SCROLL_AUDIT", b"HostScrollWindow", b"PandoraPane",
                       b"ANDARIUM_INPUT_PROBE", b"ANDARIUM_ERASE", b"ANDARIUM_GUEST_INSTANCE"):
@@ -103,4 +104,4 @@ if __name__ == "__main__":
     require(not subprocess.check_output(["git", "-C", ROOT, "status", "--porcelain"], timeout=30),
             "archive requires a clean source tree")
     verify_runtime(application, verify_image(application / "andarium-system"))
-    print("Verified Pandora release, kernel, runtime flags, acknowledgements and host")
+    print("Verified Piano release, kernel, runtime flags, acknowledgements and host")

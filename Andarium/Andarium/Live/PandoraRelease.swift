@@ -8,7 +8,7 @@ import Foundation
 /// manifest retains its original provenance and isolated-disk semantics.
 nonisolated enum PandoraRelease {
     static let publisher = "7pSWz1NMcPLNqs0VqQWm/XBdSDVAL0pgrLd1P4yFK4U="
-    static let revision = "b8712cc694edb637986d37703faab3f23e043750faee2db9d62c4af38a1ab7a9"
+    static let revision = "2ad14df100a61a091ee6bdb1bc4af0807ea06340f7a81fe624dee7a7b6562e7c"
     private static let disk = "guest/system.img"
     private static let files = ["release-manifest.json", "boot/kernel-command-line.txt",
                                 "guest/partition-layout.json", disk]
@@ -44,7 +44,7 @@ nonisolated enum PandoraRelease {
             digest(SHA256.hash(data: data)) == revision
         else { throw Failure.invalidRelease }
         let release = try JSONDecoder().decode(Manifest.self, from: data)
-        guard release.format == "hyparium-pandora-v1", Set(release.files.keys) == Set(files)
+        guard release.format == "hyparium-piano-v1", Set(release.files.keys) == Set(files)
         else { throw Failure.invalidRelease }
         for name in files {
             let url = folder.appendingPathComponent(name)

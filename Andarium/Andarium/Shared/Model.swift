@@ -605,7 +605,7 @@ final class AppModel {
 
     /// How much of the screen the guest takes now: the option in force, with what
     /// the boot's exchanges have come to (`EdgesAreaRule`).
-    #if HYPARIUM_PANDORA
+    #if HYPARIUM_PANDORA && !HYPARIUM_PIANO
     // Allocate the final buffer before starting SurfaceFlinger. The persistent
     // RRO still has to be checked after boot. Failed or unknown requests use
     // the normal safe-area policy. Never arm a Lineage boot argument here.
@@ -628,7 +628,7 @@ final class AppModel {
 
     #endif
     var guestAreaKind: EdgesAreaRule.Area {
-        #if HYPARIUM_PANDORA
+        #if HYPARIUM_PANDORA && !HYPARIUM_PIANO
         if let initial = pandoraInitialArea { return initial }
         #endif
         return EdgesAreaRule.area(
@@ -766,7 +766,7 @@ final class AppModel {
     /// folding iPhone's reading is not complete before its hinge has reported: without it the pose is plain, and the
     /// shape made from it is not the one the display's pose needs.
     func edgesBootAwaitsScene(for mode: StartMode) -> Bool {
-        #if HYPARIUM_PANDORA
+        #if HYPARIUM_PANDORA && !HYPARIUM_PIANO
         let needsScene = releaseTakesEdgesAtBoot || displayEdges == 1
         #else
         let needsScene = releaseTakesEdgesAtBoot

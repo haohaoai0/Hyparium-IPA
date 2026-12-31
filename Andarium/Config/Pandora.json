@@ -3,13 +3,13 @@
   "aot": false,
   "files": {
     "boot/kernel-command-line.txt": "2c4693812760010f5b7ed1523c889367d5af073740e1216530a687254fcc493f",
-    "guest/partition-layout.json": "3ba051b3766fe55ae2114f24caee083ef2662b99ace01221c329925b05cdc8f2",
-    "guest/system.img": "6eb3bdc4a527f182838569e42f22aa0c9e49e623a2cd1bdb9f242a353f1fd431",
-    "release-manifest.json": "d7058c41121f41b580b14e1e77329d3bfc7e0e8d2f4fd78666829a607fd4d6ac"
+    "guest/partition-layout.json": "e369caca60c980967b60a0e04209d023e4b992f7017db45a6d97d77afdfc1958",
+    "guest/system.img": "5b56b5124be3156f306b945cb407796348fe4cc6e376403b61610a7ce37e93f9",
+    "release-manifest.json": "602f420bb010743e745e8936129c8fe9b50ff42ea581d7447e1d210b4234640b"
   },
-  "format": "hyparium-pandora-v1",
+  "format": "hyparium-piano-v1",
   "kernel": "6.18.67-g3217119a6ddd",
   "kernelBundle": "172133d4b6689f8b3c298276a399b1f934bbfa2058b1d3f4c766e2e97c5f8a49",
   "kernelTree": "477c9331c2ae85387bf71aca5940f2172e8d1d02",
-  "system": "OS4.0.6.0.XBLCNXM"
+  "system": "OS4.0.5.0.XPYCNXM"
 }

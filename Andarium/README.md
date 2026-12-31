@@ -256,8 +256,12 @@ The default developer [HyperOS image](#hyperos-proof-images) retains its `unsign
 identity. Use a fresh or [isolated development instance](#isolated-development-builds).
 Release and AltStore archive checks reject unsigned proofs.
 
-The phone release uses a separate, explicit `HYPARIUM_SYSTEM=pandora` Xcode
-build setting. It requires the four files under `.build/hyperos-pandora` and
+This branch packages the Piano tablet image (OS4.0.5.0.XPYCNXM). The
+`HYPARIUM_SYSTEM=pandora` release pipeline and signed descriptor filenames
+are shared with the phone build. Here it also defines `HYPARIUM_PIANO` to
+exclude the phone overlay and initial display sizing. The tablet layout
+comes from the signed release metadata. The build requires the four files
+under `.build/hyperos-piano` and
 the kernel artifact at `.build/pandora-kernel`. Package the Android device
 runtime from the clean release commit with
 `Kernarium/scripts/package-ios-frameworks.sh --runtimes android --pandora --sdk device`.
